@@ -533,6 +533,9 @@ def compare(manifest, restored, files):
 
 def restore(app, key, files_to):
     """Load a backup into a new Supabase project. Refuses a database that already has tables."""
+    files_to = Path(files_to)
+    if files_to.exists() and (not files_to.is_dir() or any(files_to.iterdir())):
+        raise Failure(f"{files_to} already exists. Move it away, or name another folder with --files-to.")
     config = read_config(app)
     database = parse_url(env("TARGET_DB_URL"), name="TARGET_DB_URL")
     key = key or newest_verified(app)
@@ -563,9 +566,21 @@ def restore(app, key, files_to):
         lines = [line for line in listing.decode().splitlines() if not built_in.search(line)]
         (work / "wanted").write_text("\n".join(lines) + "\n")
         app_part = script("-L", "/work/wanted", *[f"--schema={name}" for name in schemas])
-        sign_ins = script("--data-only", "--schema=auth", "--table=users", "--table=identities")
+        # Everything about sign-in that had rows: accounts, linked Google identities, enrolled second factors.
+        accounts = sorted(
+            name.removeprefix("auth.")
+            for name, rows in manifest["rows"].items()
+            if name.startswith("auth.") and rows and name != "auth.schema_migrations"
+        )
+        sign_ins = ""
+        if accounts:
+            sign_ins = script("--data-only", "--schema=auth", *[f"--table={name}" for name in accounts])
         # Supabase does not let us switch off triggers one by one. This setting pauses them for the load.
-        sql = f"{extensions}{app_part}\nset session_replication_role = replica;\n{sign_ins}"
+        # Accounts go first, because the app's tables may refer to them.
+        sql = (
+            f"set session_replication_role = replica;\n{sign_ins}\n"
+            f"set session_replication_role = origin;\nset search_path to default;\n{extensions}{app_part}"
+        )
         (work / "restore.sql").write_text(sql)
         command = ["psql", "-Xq", "--single-transaction", "-v", "ON_ERROR_STOP=1", "-o", "/dev/null"]
         # A person runs this on their own machine, so errors are shown.
@@ -576,14 +591,14 @@ def restore(app, key, files_to):
         wrong = sorted(
             name
             for name, rows in manifest["rows"].items()
-            if (name.split(".")[0] in schemas or name in ("auth.users", "auth.identities"))
+            if (name.split(".")[0] in schemas or name.removeprefix("auth.") in accounts)
             and restored.get(name) != rows
         )
         if wrong:
             raise Failure(f"The restored rows do not match the backup in: {', '.join(wrong)}")
         say(f"restored {key}, taken at {manifest['taken_at']}; every row count matches")
         if manifest["objects"]:
-            Path(files_to).mkdir(parents=True)
+            files_to.mkdir(parents=True, exist_ok=True)
             run(["cp", "-R", f"{work}/files/.", str(files_to)], step="copying stored files")
             say(
                 f"copied {len(manifest['objects'])} stored files to {files_to}; upload them as the runbook describes"

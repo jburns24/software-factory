@@ -38,6 +38,8 @@ create table storage.objects (id uuid primary key default extensions.uuid_genera
 create function storage.touch() returns trigger language plpgsql as 'begin return new; end';
 create trigger touch before update on storage.objects for each row execute function storage.touch();
 alter table storage.objects enable row level security;
+create table auth.mfa_factors (id uuid primary key, user_id uuid not null references auth.users on delete cascade);
+grant all on auth.mfa_factors to postgres;
 grant all on all tables in schema storage to supabase_storage_admin, service_role, postgres;
 """
 
@@ -55,6 +57,9 @@ create table public.empty_table (id bigint generated always as identity primary 
 insert into storage.buckets values ('recipe-images', 'recipe-images', true);
 insert into storage.objects (bucket_id, name, metadata) values ('recipe-images', 'dinner/soup 1.jpg', '{{"size": {len(PHOTO)}}}');
 insert into auth.users (instance_id, id, email) values (gen_random_uuid(), gen_random_uuid(), 'someone@example.com');
+insert into auth.mfa_factors select gen_random_uuid(), id from auth.users;
+create table public.favorites (user_id uuid not null references auth.users);
+insert into public.favorites select id from auth.users;
 """
 
 
@@ -242,12 +247,16 @@ def test_backup_restores_into_a_new_project(world, tmp_path):
     target_url = target.url("postgres", "admin")
     code, output = backup(settings, "restore", "recipes", "--files-to", str(files), TARGET_DB_URL=target_url)
     assert code == 0, output
-    check = "select title from public.recipes order by title; select email from auth.users"
+    check = "select title from public.recipes order by title; select email from auth.users; select * from auth.mfa_factors"
     assert target.sql(check) == source.sql(check)
     assert target.sql("set role anon; select count(*) from public.recipes") == "2"
     assert (files / "recipe-images/dinner/soup 1.jpg").read_bytes() == PHOTO
 
+    # A folder that is in use stops the restore before it touches the database.
     code, output = backup(settings, "restore", "recipes", "--files-to", str(files), TARGET_DB_URL=target_url)
+    assert code != 0 and "Move it away" in output
+    other = str(tmp_path / "other")
+    code, output = backup(settings, "restore", "recipes", "--files-to", other, TARGET_DB_URL=target_url)
     assert code != 0 and "already has tables" in output
 
 

@@ -9,8 +9,8 @@ fails this drill is never marked verified.
 | --- | --- |
 | Most data you can lose | About a day |
 | Kept | Nightly copies for 35 days, one a month for a year ([`policy.toml`](../../platform/backups/policy.toml)) |
-| Included | The app's tables, sign-in accounts, and stored files such as recipe photos |
-| Left out | Live sessions, sign-in logs, Vault secrets, and settings made in the Supabase dashboard |
+| Included | The app's tables, sign-in accounts with their second factors, and stored files such as recipe photos |
+| Left out | Live sessions, sign-in logs, Vault secrets, settings made in the Supabase dashboard, and triggers or rules an app added to Supabase's own `auth` and `storage` tables |
 | Who can read a copy | Only the holder of the `BACKUP_AGE_IDENTITY` key |
 
 **Keep `BACKUP_AGE_IDENTITY` in your password manager.** GitHub cannot show it again, and without it no backup opens.
