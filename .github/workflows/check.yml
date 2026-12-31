@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A test checks that production runs a commit from the history of main.
+          fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install the locked tools
@@ -89,3 +91,24 @@ jobs:
         run: uv run --locked pytest -q -m golden_path tests/golden_path/test_web_service_chart.py
       - name: Release good and bad versions in a cluster like production
         run: uv run --locked pytest -v -m golden_path tests/golden_path/test_golden_path.py --durations=5
+
+  bootstrap:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/harness/tools/go.mod
+          cache-dependency-path: tests/harness/tools/go.sum
+      - name: Build Helm, k3d and kubeseal
+        working-directory: tests/harness/tools
+        run: go tool helm version && go tool k3d version && go tool kubeseal --version
+      - name: Rebuild production from Git and release to it
+        run: uv run --locked pytest -v -x -m golden_path tests/bootstrap --durations=8
+      - name: TEMPORARY find the digest
+        if: always()
+        run: docker buildx imagetools inspect quay.io/argoproj/argocd:v3.6.7

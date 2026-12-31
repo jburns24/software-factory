@@ -1,0 +1,328 @@
+"""Rebuilds the cluster from nothing with the production script, and releases to it only by changing Git.
+
+The tests tell one story and run in order. `good` and `bad` are two copies of the sample application.
+"""
+
+import itertools
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+from git_server import serve
+from harness import REPOSITORY, TEST_PLATFORM, Harness, run, tool, wait_for
+from visitors import Visitors
+
+pytestmark = pytest.mark.golden_path
+
+SAMPLE = REPOSITORY / "tests/golden_path/sample"
+CERTIFICATE = "platform/cluster/sealed-secrets/sealing-cert.pem"
+REVERTED_WITHIN = 60  # Seconds in which a manual edit has to be gone, without anyone asking for it.
+
+
+class Factory:
+    """A copy of this repository with its own main branch, and the cluster that follows it."""
+
+    def __init__(self, harness: Harness, folder: Path):
+        self.harness, self.folder, self.key = harness, folder / "checkout", folder / "sealing.key"
+        self.kubectl_command = harness.kubectl_command(folder)
+        served = folder / "served"
+        run("git", "init", "--quiet", "--bare", "--initial-branch=main", served / "factory.git")
+        self.server = serve(served)
+        for file in run(
+            "git", "-C", REPOSITORY, "ls-files", "-co", "--exclude-standard", "platform", "delivery"
+        ).splitlines():
+            if (REPOSITORY / file).exists() and not file.startswith("delivery/apps/"):
+                (self.folder / file).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(REPOSITORY / file, self.folder / file)
+        run("git", "init", "--quiet", "--initial-branch=main", self.folder)
+        self.git("remote", "add", "origin", served / "factory.git")
+        port = self.server.server_address[1]
+        self.set_production(repository=f"http://host.k3d.internal:{port}/factory.git")
+
+    def git(self, *args) -> str:
+        return run(
+            *("git", "-C", self.folder, "-c", "user.name=test", "-c", "user.email=test@example.com"), *args
+        )
+
+    def merge(self, what: str) -> str:
+        """Put everything in the checkout on main, and return the commit."""
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", what)
+        self.git("push", "--quiet", "origin", "main")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def set_production(self, **values) -> None:
+        file = self.folder / "delivery/production/release.yaml"
+        release = yaml.safe_load(file.read_text())
+        release["data"].update(values)
+        file.write_text(yaml.safe_dump(release))
+
+    def promote(self, commit: str) -> None:
+        self.set_production(commit=commit)
+        self.merge(f"Promote {commit}")
+
+    def look_now(self) -> None:
+        """What Argo CD does by itself every few minutes."""
+        self.harness.kubectl(
+            *("-n", "argocd", "annotate", "application", "production", "--overwrite"),
+            "argocd.argoproj.io/refresh=normal",
+        )
+
+    def bootstrap(self, *args, check: bool = True) -> subprocess.CompletedProcess:
+        result = subprocess.run(
+            [sys.executable, self.folder / "platform/bootstrap/bootstrap.py", *args, "--key", self.key],
+            check=False,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "KUBECTL": str(self.kubectl_command)},
+        )
+        print(result.stdout, result.stderr)
+        assert not check or result.returncode == 0, result.stdout + result.stderr
+        return result
+
+    def get(self, *args) -> dict:
+        return json.loads(self.harness.kubectl("get", *args, "-o", "json"))
+
+    def add_app(self, name: str, release: dict) -> None:
+        """An application's folder as production has it, with its secret sealed on this machine."""
+        app = self.folder / "delivery/apps" / name
+        app.mkdir(parents=True)
+        for file in ("app.yaml", "values.yaml"):
+            text = (SAMPLE / file).read_text()
+            (app / file).write_text(
+                text.replace("name: sample", f"name: {name}").replace("sample.example", f"{name}.example")
+            )
+        secret = yaml.safe_load((SAMPLE / "fixtures.yaml").read_text())
+        secret["metadata"]["namespace"] = name
+        sealed = tool(
+            "kubeseal", "--cert", self.folder / CERTIFICATE, "--format", "yaml", stdin=json.dumps(secret)
+        )
+        assert "hello" not in sealed
+        (app / "secrets.yaml").write_text(sealed)
+        self.release(name, release)
+
+    def release(self, name: str, release: dict) -> None:
+        file = self.folder / "delivery/apps" / name / "release.yaml"
+        file.write_text(yaml.safe_dump({**release, "platform": TEST_PLATFORM}))
+
+    def visitors(self, name: str, path: str = "/") -> Visitors:
+        return Visitors(self.harness.port(443), f"{name}.example.com", path)
+
+    def explain(self) -> str:
+        """What Argo CD says, for when a test gives up."""
+        lines = []
+        for item in self.get("-n", "argocd", "applications")["items"]:
+            status = item.get("status", {})
+            behind = [r for r in status.get("resources", []) if r.get("status") != "Synced"]
+            state = [status.get(part, {}).get("status") for part in ("sync", "health")]
+            said = [status.get("conditions"), status.get("operationState", {}).get("message"), behind]
+            lines.append(f"{item['metadata']['name']}: {state} {said}")
+        return "\n".join(lines)
+
+
+@pytest.fixture(scope="module")
+def images(empty_cluster):
+    sample = {version: (version, fault) for version, fault in (("v1", ""), ("v2", ""), ("broken", "errors"))}
+    return {
+        name: empty_cluster.build(SAMPLE, version, fault=fault) for name, (version, fault) in sample.items()
+    }
+
+
+@pytest.fixture(scope="module")
+def factory(empty_cluster, images, tmp_path_factory):
+    """The cluster after a rebuild: two applications run v1, and nothing was applied by hand but the bootstrap."""
+    factory = Factory(empty_cluster, tmp_path_factory.mktemp("factory"))
+    factory.bootstrap("new-key")
+    for name in ("good", "bad"):
+        factory.add_app(name, images["v1"])
+    factory.promote(factory.merge("Everything that production needs"))
+    try:
+        assert "Nothing was written" in factory.bootstrap("install").stdout
+        assert not empty_cluster.kubectl("get", "namespace", "argocd", "--ignore-not-found")
+        factory.bootstrap("install", "--apply")
+        yield factory
+    finally:
+        if empty_cluster.kubectl("get", "namespace", "argocd", "--ignore-not-found", check=False):
+            print(factory.explain())
+        factory.server.shutdown()
+
+
+def test_an_empty_cluster_becomes_production_from_git_alone(factory):
+    names = {item["metadata"]["name"] for item in factory.get("-n", "argocd", "applications")["items"]}
+    assert names == {
+        *("production", "platform-argo-cd", "platform-argo-rollouts", "platform-sealed-secrets"),
+        *("platform-policies", "good", "bad"),
+    }
+    for name in ("good", "bad"):
+        answer = wait_for("the first page", lambda name=name: factory.visitors(name).request(), 30)
+        assert (answer.status, answer.getheader("X-Version")) == (200, "v1")
+    # The page greets with a value that Git holds only sealed.
+    secret = factory.get("-n", "good", "secret", "sample-env")
+    assert list(secret["data"]) == ["GREETING"]
+
+
+def test_the_cluster_keeps_no_state(factory):
+    assert factory.get("persistentvolumeclaims", "--all-namespaces")["items"] == []
+
+
+@pytest.mark.parametrize(
+    "edit, look, expected",
+    [
+        (
+            ("-n", "good", "scale", "rollout", "web", "--replicas=1"),
+            ("-n", "good", "rollout", "web", "-o", "jsonpath={.spec.replicas}"),
+            "2",
+        ),
+        (
+            ("-n", "good", "delete", "service", "room"),
+            ("-n", "good", "service", "room", "-o", "jsonpath={.spec.type}"),
+            "ClusterIP",
+        ),
+        (
+            ("delete", "validatingadmissionpolicybinding", "stateless"),
+            ("validatingadmissionpolicybinding", "stateless", "-o", "jsonpath={.spec.policyName}"),
+            "stateless",
+        ),
+        (
+            (
+                "-n",
+                "argocd",
+                "patch",
+                "appproject",
+                "apps",
+                "--type=merge",
+                "-p",
+                '{"spec":{"description":"mine"}}',
+            ),
+            ("-n", "argocd", "appproject", "apps", "-o", "jsonpath={.spec.description}"),
+            "Applications. They get what the web-service chart makes, in a namespace of their own.",
+        ),
+    ],
+    ids=["app, changed", "app, deleted", "platform, deleted", "Argo CD's own rules"],
+)
+def test_a_manual_edit_is_reverted_by_itself(factory, edit, look, expected):
+    now = lambda: factory.harness.kubectl("get", *look, check=False)
+    assert now() == expected
+    factory.harness.kubectl(*edit)
+    started = time.monotonic()
+    wait_for("the edit to be reverted", lambda: now() == expected, REVERTED_WITHIN, every=0.5)
+    print(f"reverted after {time.monotonic() - started:.1f} s")
+
+
+@pytest.fixture(scope="module")
+def releases(factory, images):
+    """Merge a good and a broken version, see that nothing happens, then promote both and watch."""
+    factory.release("good", images["v2"])
+    factory.release("bad", images["broken"])
+    merged = factory.merge("Release v2 of both")
+    before = {
+        name: factory.harness.rollout(name, "web")["metadata"]["generation"] for name in ("good", "bad")
+    }
+    factory.look_now()
+    time.sleep(15)
+    after = {name: factory.harness.rollout(name, "web")["metadata"]["generation"] for name in ("good", "bad")}
+
+    visitors = {
+        (name, path): factory.visitors(name, path) for name in ("good", "bad") for path in ("/", "/room")
+    }
+    shares = []
+    for each in visitors.values():
+        each.__enter__()
+    try:
+        factory.promote(merged)
+        factory.look_now()
+
+        def finished():
+            # Look again all the time, so that self-healing has every chance to undo a canary.
+            factory.look_now()
+            factory.harness.kubectl(
+                *("-n", "argocd", "annotate", "application", "good", "--overwrite"),
+                "argocd.argoproj.io/refresh=hard",
+            )
+            weighted = factory.get("-n", "good", "traefikservice", "web")["spec"]["weighted"]["services"]
+            shares.append(next(s["weight"] for s in weighted if s["name"] == "web-canary"))
+            phases = {}
+            for name, component in itertools.product(("good", "bad"), ("web", "room")):
+                rollout = factory.harness.rollout(name, component)
+                image = rollout["spec"]["template"]["spec"]["containers"][0]["image"]
+                wanted = images["v2" if name == "good" else "broken"]["components"][component]["image"][
+                    "digest"
+                ]
+                seen = rollout["status"].get("observedGeneration") == str(rollout["metadata"]["generation"])
+                phase = rollout["status"].get("phase")
+                if not (image.endswith(wanted) and seen and phase in ("Healthy", "Degraded")):
+                    return None
+                phases[name, component] = phase
+            return phases
+
+        phases = wait_for("both releases to settle", finished, 300)
+        time.sleep(6)  # What visitors get now is where they stay.
+    finally:
+        for each in visitors.values():
+            each.__exit__()
+    return {"before": before, "after": after, "phases": phases, "visitors": visitors, "shares": shares}
+
+
+def test_a_merge_changes_nothing_until_it_is_promoted(releases):
+    assert releases["before"] == releases["after"]
+
+
+def test_a_good_version_is_released_in_steps_that_argo_cd_leaves_alone(releases):
+    assert releases["phases"]["good", "web"] == releases["phases"]["good", "room"] == "Healthy"
+    steps = [share for share, _ in itertools.groupby(releases["shares"])]
+    assert steps in ([0, 20, 50, 0], [0, 20, 50, 100, 0])
+    for path in ("/", "/room"):
+        visitors = releases["visitors"]["good", path]
+        assert visitors.errors == [], visitors.summary()
+        assert {visit[2] for visit in visitors.all[-20:]} == {"v2"}
+
+
+def test_a_broken_version_never_reaches_a_visitor(releases):
+    """With a server-side apply, the blue-green component fails this: it goes live unchecked."""
+    assert releases["phases"]["bad", "web"] == releases["phases"]["bad", "room"] == "Degraded"
+    for path in ("/", "/room"):
+        visitors = releases["visitors"]["bad", path]
+        assert visitors.errors == [], visitors.summary()
+        assert visitors.versions() == {"v1"}
+
+
+def test_argo_cd_keeps_the_version_that_argo_rollouts_puts_in_a_selector(factory, releases):
+    for service in ("room", "room-preview", "web", "web-canary"):
+        selector = factory.get("-n", "good", "service", service)["spec"]["selector"]
+        assert "rollouts-pod-template-hash" in selector
+
+
+def test_reverting_the_release_in_git_makes_it_healthy(factory, releases, images):
+    factory.release("bad", images["v1"])
+    factory.promote(factory.merge("Revert the broken version"))
+    factory.look_now()
+
+    def healthy():
+        phases = {
+            factory.harness.rollout("bad", component)["status"].get("phase") for component in ("web", "room")
+        }
+        return phases == {"Healthy"}
+
+    wait_for("the revert", healthy, 120)
+
+
+def test_a_lost_sealing_key_comes_back_from_its_copy(factory, releases):
+    kubectl = factory.harness.kubectl
+    kubectl("-n", "kube-system", "delete", "secret", "-l", "sealedsecrets.bitnami.com/sealed-secrets-key")
+    kubectl("-n", "good", "delete", "secret", "sample-env")
+    kubectl("-n", "kube-system", "rollout", "restart", "deploy/sealed-secrets-controller")
+    kubectl("-n", "kube-system", "rollout", "status", "deploy/sealed-secrets-controller", "--timeout=180s")
+    look = ("-n", "good", "secret", "sample-env", "--ignore-not-found", "-o", "name")
+    time.sleep(10)
+    assert not kubectl("get", *look), (
+        "the secret must stay sealed without the key, or this test shows nothing"
+    )
+
+    factory.bootstrap("restore-key")
+    wait_for("the secret to be unsealed again", lambda: kubectl("get", *look), 120)
