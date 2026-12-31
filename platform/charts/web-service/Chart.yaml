@@ -1,0 +1,5 @@
+apiVersion: v2
+name: web-service
+description: The golden path. Runs an application's web components with safe releases, routes, probes and telemetry.
+type: application
+version: 0.1.0

@@ -26,7 +26,8 @@
         "required_status_checks": [
           { "context": "factory", "integration_id": 15368 },
           { "context": "secrets", "integration_id": 15368 },
-          { "context": "site", "integration_id": 15368 }
+          { "context": "site", "integration_id": 15368 },
+          { "context": "golden-path", "integration_id": 15368 }
         ]
       }
     }

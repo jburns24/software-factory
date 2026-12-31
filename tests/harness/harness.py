@@ -1,0 +1,317 @@
+"""A production-like cluster on this machine, for one test run.
+
+It runs the Kubernetes release, ingress controller, rollout controller, policies and chart of production.
+See README.md in this folder.
+"""
+
+import argparse
+import io
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+import yaml
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+TOOLS = Path(__file__).resolve().parent / "tools"
+MACHINE = Path(__file__).resolve().parent / "machine"
+# k3d's helper image. A k3d built from source does not know its own release, so it is named here.
+K3D_TOOLS_IMAGE = (
+    "ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d"
+)
+REGISTRY_PORT = 5000
+
+# What differs from production, and nothing else.
+TEST_PLATFORM = {
+    "environment": "test",
+    "blueGreenKeepSeconds": 30,
+    "progressDeadlineSeconds": 45,
+    "releaseCheck": {"seconds": 15},
+}
+
+
+def run(*command, stdin=None, check=True, quiet=False, env=None, cwd=None) -> str:
+    """Run a command and return its output. On failure, show what it said."""
+    result = subprocess.run(
+        [str(part) for part in command],
+        check=False,
+        input=stdin,
+        text=True,
+        capture_output=True,
+        env={**os.environ, **(env or {})},
+        cwd=cwd,
+    )
+    if check and result.returncode:
+        if not quiet:
+            print(result.stdout[-4000:], result.stderr[-4000:], file=sys.stderr)
+        raise subprocess.CalledProcessError(result.returncode, command, result.stdout, result.stderr)
+    return result.stdout
+
+
+def tool(name: str, *args, **options) -> str:
+    """Run a tool from tools/go.mod. It runs in that folder, so pass absolute paths."""
+    return run("go", "tool", name, *args, cwd=TOOLS, **options)
+
+
+def export(repository: Path, commit: str, target: Path) -> Path:
+    """Write the files of one commit to target, without any history."""
+    archive = subprocess.run(["git", "-C", repository, "archive", commit], check=True, capture_output=True)
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
+        files.extractall(target, filter="data")
+    return target
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def wait_for(what: str, condition, seconds: float, every: float = 1):
+    """Return the first true result of condition, or fail after some seconds."""
+    deadline = time.monotonic() + seconds
+    while True:
+        if result := condition():
+            return result
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"gave up after {seconds:.0f} s waiting for {what}")
+        time.sleep(every)
+
+
+class Harness:
+    def __init__(self, name: str = "factory", platform: Path = REPOSITORY):
+        self.name = name
+        self.platform = platform / "platform"
+        self.server = f"k3d-{name}-server-0"
+        self.registry = f"{name}-registry"
+
+    # The cluster
+
+    def exists(self) -> bool:
+        return self.server in run("docker", "ps", "--format", "{{.Names}}").split()
+
+    def create(self, image: str | None = None) -> None:
+        """Start two nodes, as production has, and install the platform."""
+        if not self.exists():
+            image = (
+                image or yaml.safe_load((self.platform / "cluster/k3s/version.yaml").read_text())["testImage"]
+            )
+            extra = self._local_settings()
+            tool(
+                *("k3d", "cluster", "create", self.name, "--image", image, "--agents", 1, "--no-lb"),
+                *("--port", f"127.0.0.1:{free_port()}:443@server:0:direct"),
+                *("--port", f"127.0.0.1:{free_port()}:80@server:0:direct"),
+                *("--registry-create", f"{self.registry}:127.0.0.1:{free_port()}"),
+                *("--kubeconfig-update-default=false", "--wait", "--timeout", "120s"),
+                *extra,
+                env={"K3D_IMAGE_TOOLS": os.environ.get("K3D_IMAGE_TOOLS", K3D_TOOLS_IMAGE)},
+            )
+        self.install_platform()
+
+    def _local_settings(self) -> list[str]:
+        """Adapt to the machine, mostly to a Claude cloud session. None of it changes how applications run."""
+        settings = []
+
+        def mount(file: str, target: str) -> None:
+            settings.extend(["--volume", f"{MACHINE / file}:/var/lib/rancher/k3s/agent/etc/{target}@all"])
+
+        if not Path("/sys/fs/cgroup/cgroup.controllers").exists():
+            mount("kubelet-cgroup-v1.conf", "kubelet.conf.d/90-cgroup-v1.conf")
+        if not self._may_lower_oom_score():
+            mount("containerd-oom-score.toml", "containerd/config-v3.toml.d/oom-score.toml")
+        if proxy := os.environ.get("HARNESS_NODE_PROXY"):
+            # For pulling images, on a machine whose only way out is a proxy.
+            settings += ["--env", f"CONTAINERD_HTTPS_PROXY={proxy}@all"]
+            settings += ["--env", f"CONTAINERD_NO_PROXY={self.registry}@all"]
+            if bundle := os.environ.get("SSL_CERT_FILE"):
+                settings += ["--volume", f"{Path(bundle).resolve()}:/etc/ssl/certs/ca-certificates.crt@all"]
+        return settings
+
+    @staticmethod
+    def _may_lower_oom_score() -> bool:
+        """Whether Docker can grant CAP_SYS_RESOURCE (bit 24). It can grant only what this machine has."""
+        status = Path("/proc/1/status")
+        if not status.exists():
+            return True  # Not Linux: Docker runs in a virtual machine of its own.
+        return bool(int(re.search(r"CapBnd:\s*(\w+)", status.read_text())[1], 16) >> 24 & 1)
+
+    def delete(self) -> None:
+        tool("k3d", "cluster", "delete", self.name)
+
+    def kubectl(self, *args, **options) -> str:
+        """The kubectl inside the server, which always matches the cluster's version."""
+        return run("docker", "exec", "-i", self.server, "kubectl", *args, **options)
+
+    def apply(self, manifests: str, *args, **options) -> str:
+        """Apply as Argo CD does by default. Strict validation also rejects fields that do not exist.
+
+        Not server-side: that replaces a Service's whole selector, including the version that Argo Rollouts
+        added to it, and visitors would reach the old and the new version at random.
+        """
+        return self.kubectl("apply", "--validate=strict", "-f", "-", *args, stdin=manifests, **options)
+
+    def install_platform(self) -> None:
+        for folder in ("cluster/argo-rollouts", "policies"):
+            run("docker", "exec", self.server, "rm", "-rf", "/tmp/kustomize")
+            run("docker", "cp", self.platform / folder, f"{self.server}:/tmp/kustomize")
+            # Server-side, because Argo Rollouts' resource definitions are too large for the other way.
+            self.kubectl("apply", "--server-side", "--kustomize", "/tmp/kustomize")
+        self.kubectl("-n", "argo-rollouts", "rollout", "status", "deploy/argo-rollouts", "--timeout=180s")
+        wait_for("Traefik's resource types", self._traefik_ready, 180)
+        self.kubectl("-n", "kube-system", "rollout", "status", "deploy/traefik", "--timeout=120s")
+
+    def _traefik_ready(self) -> bool:
+        types = ["ingressroutes", "middlewares", "traefikservices"]
+        names = self.kubectl("get", "crd", "-o", "name", check=False)
+        deployed = self.kubectl("-n", "kube-system", "get", "deploy", "traefik", "-o", "name", check=False)
+        return bool(deployed) and all(f"/{name}.traefik.io" in names for name in types)
+
+    def port(self, inside: int) -> int:
+        """The port on this machine that leads to a port of the ingress controller."""
+        return int(run("docker", "port", self.server, f"{inside}/tcp").splitlines()[0].rsplit(":", 1)[1])
+
+    # Applications
+
+    def build(self, app: Path, version: str, source: Path | None = None, **build_args) -> dict:
+        """Build an application's images and push them. Returns what release.yaml holds in production."""
+        definition = yaml.safe_load((app / "app.yaml").read_text())
+        source = source or app / definition["source"]
+        port = run("docker", "port", self.registry, f"{REGISTRY_PORT}/tcp").splitlines()[0].rsplit(":", 1)[1]
+        release, built = {}, {}
+        for component, build in definition["components"].items():
+            context = (source / build["context"]).resolve()
+            dockerfile = context / build.get("dockerfile", "Dockerfile")
+            # Components that share a build share its image.
+            if (context, dockerfile) not in built:
+                repository = f"{definition['name']}-{component}"
+                local = f"localhost:{port}/{repository}:{version.lower()}"
+                arguments = {"VERSION": version, **{key.upper(): value for key, value in build_args.items()}}
+                flags = [part for item in arguments.items() for part in ("--build-arg", "=".join(item))]
+                run("docker", "build", "--quiet", "--tag", local, "--file", dockerfile, *flags, context)
+                digest = re.search(r"digest: (sha256:[0-9a-f]{64})", run("docker", "push", local))[1]
+                built[context, dockerfile] = (repository, digest)
+            repository, digest = built[context, dockerfile]
+            image = {"repository": f"{self.registry}:{REGISTRY_PORT}/{repository}", "digest": digest}
+            release[component] = {"image": {**image, "version": version}}
+        return {"components": release}
+
+    def render(self, app: Path, release: dict, *args) -> str:
+        """The manifests of an application, exactly as production gets them, with the test settings."""
+        name = yaml.safe_load((app / "app.yaml").read_text())["name"]
+        with tempfile.TemporaryDirectory() as folder:
+            overlay = Path(folder) / "overlay.yaml"
+            overlay.write_text(yaml.safe_dump({**release, "platform": TEST_PLATFORM}))
+            return tool(
+                *("helm", "template", name, self.platform / "charts/web-service", "--namespace", name),
+                *("--values", app / "values.yaml", "--values", overlay, *args),
+            )
+
+    def deploy(self, app: Path, release: dict) -> str:
+        """Apply a release and return at once, as Argo CD does. Returns the namespace."""
+        name = yaml.safe_load((app / "app.yaml").read_text())["name"]
+        if (app / "fixtures.yaml").exists():
+            self.apply(self.render(app, release, "--show-only", "templates/namespace.yaml"))
+            self.apply((app / "fixtures.yaml").read_text(), "--namespace", name)
+        self.apply(self.render(app, release))
+        return name
+
+    def rollout(self, namespace: str, component: str) -> dict:
+        return json.loads(self.kubectl("-n", namespace, "get", "rollout", component, "-o", "json"))
+
+    def wait_settled(self, namespace: str, component: str, seconds: float = 180) -> str:
+        """Wait until the latest release is Healthy or Degraded, and say which."""
+
+        def settled():
+            rollout = self.rollout(namespace, component)
+            status = rollout.get("status", {})
+            seen = status.get("observedGeneration") == str(rollout["metadata"]["generation"])
+            return seen and status.get("phase") in ("Healthy", "Degraded") and status["phase"]
+
+        return wait_for(f"{namespace}/{component} to settle", settled, seconds)
+
+
+def released(app: Path) -> dict | None:
+    path = app / "release.yaml"
+    return yaml.safe_load(path.read_text()) if path.exists() else None
+
+
+def up(options) -> int:
+    with tempfile.TemporaryDirectory() as folder:
+        platform = export(REPOSITORY, options.ref, Path(folder) / "platform") if options.ref else REPOSITORY
+        app = options.app.resolve()
+        if options.ref and app.is_relative_to(REPOSITORY):
+            app = platform / app.relative_to(REPOSITORY)
+        source = options.source.resolve() if options.source else None
+        version = "local"
+        if options.source_ref:
+            repository = source or REPOSITORY
+            commit = run(
+                "git", "-C", repository, "rev-parse", "--short=12", f"{options.source_ref}^{{commit}}"
+            ).strip()
+            exported = export(repository, commit, Path(folder) / "source")
+            # Without --source the code is part of this repository, at the place that app.yaml names.
+            code = yaml.safe_load((app / "app.yaml").read_text()).get("source", ".")
+            source = exported if source else exported / options.app.resolve().relative_to(REPOSITORY) / code
+            version = commit
+
+        harness = Harness(options.name, platform)
+        harness.create(options.k3s)
+        release = None if source else released(app)
+        namespace = harness.deploy(app, release or harness.build(app, version, source))
+        components = yaml.safe_load((app / "values.yaml").read_text())["components"]
+        phases = {name: harness.wait_settled(namespace, name) for name in components}
+        for name, phase in phases.items():
+            print(f"{namespace}/{name}: {phase}")
+        for host in sorted({c["route"]["host"] for c in components.values() if "route" in c}):
+            port = harness.port(443)
+            print(
+                f"curl --insecure --noproxy {host} --resolve {host}:{port}:127.0.0.1 https://{host}:{port}/"
+            )
+        return 0 if set(phases.values()) == {"Healthy"} else 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--name", default="factory", help="cluster name, so that several can run side by side"
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    start = commands.add_parser("up", help="start the cluster if needed, then release an application to it")
+    start.add_argument("app", type=Path, help="folder with app.yaml and values.yaml")
+    start.add_argument("--ref", help="commit of this repository to take the platform and the app folder from")
+    start.add_argument(
+        "--source", type=Path, help="checkout of the application to build, instead of release.yaml"
+    )
+    start.add_argument("--source-ref", help="commit of the application to build")
+    start.add_argument("--k3s", help="k3s image, to try another Kubernetes release")
+    kubectl = commands.add_parser("kubectl", help="run kubectl in the cluster")
+    kubectl.add_argument("args", nargs=argparse.REMAINDER)
+    commands.add_parser("down", help="delete the cluster and everything in it")
+    options = parser.parse_args()
+
+    missing = [name for name in ("docker", "go", "git") if not shutil.which(name)]
+    if missing:
+        parser.error(f"install first: {', '.join(missing)}")
+    if options.command == "up":
+        return up(options)
+    if options.command == "down":
+        Harness(options.name).delete()
+        return 0
+    return subprocess.run(
+        ["docker", "exec", "-i", Harness(options.name).server, "kubectl", *options.args],
+        check=False,
+    ).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

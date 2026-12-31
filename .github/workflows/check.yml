@@ -68,3 +68,24 @@ jobs:
         run: npm test
       - name: Build the site and check its links
         run: npm run build
+
+  golden-path:
+    # The processor type of the production nodes.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/harness/tools/go.mod
+          cache-dependency-path: tests/harness/tools/go.sum
+      - name: Build Helm and k3d
+        working-directory: tests/harness/tools
+        run: go tool helm version && go tool k3d version
+      - name: Test the chart
+        run: uv run --locked pytest -q -m golden_path tests/golden_path/test_web_service_chart.py
+      - name: Release good and bad versions in a cluster like production
+        run: uv run --locked pytest -v -m golden_path tests/golden_path/test_golden_path.py --durations=5

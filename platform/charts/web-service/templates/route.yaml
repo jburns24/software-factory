@@ -1,0 +1,84 @@
+{{- $routed := false }}
+{{- range $name, $component := .Values.components }}
+{{- with $component.route }}
+{{- $routed = true }}
+{{- $scope := dict "root" $ "name" $name "component" $component }}
+{{- $paths := list }}
+{{- range default (list "/") .paths }}{{ $paths = append $paths (printf "PathPrefix(`%s`)" .) }}{{ end }}
+{{- $match := printf "Host(`%s`) && (%s)" .host (join " || " $paths) }}
+{{- if eq $component.strategy "canary" }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "web-service.labels" $scope | nindent 4 }}
+spec:
+  weighted:
+    # A visitor stays on one version, or a page from one could ask the other for its scripts.
+    sticky:
+      cookie: { name: {{ $.Release.Name }}-{{ $name }}-release, secure: true, httpOnly: true, sameSite: lax }
+    # Argo Rollouts changes the weights during a release. These are what every apply falls back to, so a
+    # sync in the middle of one sends visitors to the old version. Without them Traefik would split evenly.
+    services:
+      - { name: {{ $name }}, port: 80, weight: 100 }
+      - { name: {{ include "web-service.candidate" $scope }}, port: 80, weight: 0 }
+{{- end }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "web-service.labels" $scope | nindent 4 }}
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: {{ $match }}
+      services:
+        {{- if eq $component.strategy "canary" }}
+        - { kind: TraefikService, name: {{ $name }} }
+        {{- else }}
+        - { name: {{ $name }}, port: 80 }
+        {{- end }}
+    # Cloudflare's tunnel always arrives over HTTPS and says in this header what the visitor used.
+    - kind: Rule
+      match: {{ $match }} && HeaderRegexp(`Cf-Visitor`, `"scheme":"http"`)
+      priority: 10000
+      middlewares: [{ name: redirect-to-https }]
+      services: [{ kind: TraefikService, name: noop@internal }]
+  # The platform's default certificate.
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}-http
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "web-service.labels" $scope | nindent 4 }}
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: {{ $match }}
+      middlewares: [{ name: redirect-to-https }]
+      services: [{ kind: TraefikService, name: noop@internal }]
+{{- end }}
+{{- end }}
+{{- if $routed }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-to-https
+  namespace: {{ .Release.Namespace }}
+spec:
+  redirectRegex:
+    # The explicit port matters: Traefik skips a redirect to the address it believes it is already on.
+    # Browsers drop it again.
+    regex: ^https?://([^/:]+)(:[0-9]+)?(.*)$
+    replacement: https://${1}:443${3}
+    permanent: true
+{{- end }}

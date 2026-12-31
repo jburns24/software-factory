@@ -1,0 +1,7 @@
+# What production provides and a test has to invent. The harness applies it before the application.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sample-env
+stringData:
+  GREETING: hello

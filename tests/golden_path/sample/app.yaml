@@ -1,0 +1,7 @@
+# The sample application that tests the golden path. A real one lives in delivery/apps/<name>/.
+name: sample
+# Where the test harness finds the code to build. Relative to this folder unless --source says otherwise.
+source: src
+components:
+  web: { context: ., dockerfile: Dockerfile }
+  room: { context: ., dockerfile: Dockerfile }

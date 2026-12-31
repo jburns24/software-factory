@@ -1,0 +1,5 @@
+# For a machine where not even root may lower a process's out-of-memory score.
+version = 3
+
+[plugins.'io.containerd.cri.v1.runtime']
+  restrict_oom_score_adj = true

@@ -14,7 +14,9 @@ package = false
 
 [tool.pytest.ini_options]
 # Tests are found anywhere as test_*.py. Give each file a unique name.
-addopts = "--strict-markers"
+# The golden path tests need Go, Docker and minutes. CI runs them in a job of their own.
+addopts = "--strict-markers -m 'not golden_path'"
+markers = ["golden_path: needs Go, and mostly Docker. See tests/harness/README.md"]
 
 [tool.ruff]
 line-length = 110
