@@ -61,7 +61,7 @@ blueprint:
       prompt: { file: stages/implement.md }
       to: verify
     verify:
-      worker: verifier
+      worker: verifyer
       inputs: Pull request URL and acceptance criteria.
       outputs: Pass or fail for each acceptance criterion, with evidence from the k3d environment.
       prompt: { file: stages/verify.md }
