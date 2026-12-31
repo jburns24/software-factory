@@ -1,0 +1,45 @@
+receivers:
+  file_log:
+    include: [/var/log/pods/*/*/*.log]
+    # The collectors' own lines would feed themselves. What they do is in their metrics.
+    exclude: [/var/log/pods/telemetry_*/*/*.log]
+    # Where the last agent stopped is not stored, because the cluster keeps no state. Lines written while no agent runs
+    # are lost. A pod that starts later is read from its first line.
+    start_at: end
+    include_file_path: true
+    include_file_name: false
+    max_log_size: 32KiB
+    operators: [{ type: container }]
+    retry_on_failure: { enabled: true, max_elapsed_time: 5m }
+  kubelet_stats:
+    collection_interval: 60s
+    auth_type: serviceAccount
+    endpoint: https://${env:NODE_NAME}:10250
+    ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    metric_groups: [node, container]
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20 }
+
+exporters:
+  otlp_grpc:
+    endpoint: gateway:14317
+    tls: { insecure: true }
+    sending_queue: { batch: { flush_timeout: 5s } }
+
+extensions:
+  health_check: { endpoint: 0.0.0.0:13133 }
+
+service:
+  extensions: [health_check]
+  telemetry:
+    resource: { attributes: [{ name: service.name, value: telemetry-agent }, { name: service.instance.id, value: "${env:POD_NAME}" }] }
+    logs: { level: warn }
+    metrics:
+      readers:
+        - periodic:
+            interval: 60000
+            exporter: { otlp: { protocol: grpc, endpoint: "http://gateway:14317" } }
+  pipelines:
+    logs: { receivers: [file_log], processors: [memory_limiter], exporters: [otlp_grpc] }
+    metrics: { receivers: [kubelet_stats], processors: [memory_limiter], exporters: [otlp_grpc] }

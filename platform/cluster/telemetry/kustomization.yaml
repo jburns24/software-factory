@@ -1,0 +1,17 @@
+# OpenTelemetry Collector v0.167.0, the project's build for Kubernetes. docs/runbooks/telemetry.md explains the parts.
+# To send to Grafana Cloud, seal the credentials as the runbook says, and add: components: [export]
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: telemetry
+resources:
+  - namespace.yaml
+  - access.yaml
+  - agent.yaml
+  - gateway.yaml
+configMapGenerator:
+  # The names get a hash of the content, so a changed configuration restarts its collector.
+  - { name: agent, files: [config.yaml=agent-config.yaml] }
+  - { name: gateway, files: [config.yaml=gateway-config.yaml] }
+images:
+  - name: otel/opentelemetry-collector-k8s
+    digest: sha256:53f16a8cca602d54c74f5f54da68911ee3a18c04a7ad3be7ef8ec5877c50fa51 # 0.167.0

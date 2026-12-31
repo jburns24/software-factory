@@ -100,12 +100,40 @@ class Factory:
             )
         secret = yaml.safe_load((SAMPLE / "fixtures.yaml").read_text())
         secret["metadata"]["namespace"] = name
+        (app / "secrets.yaml").write_text(self.seal(secret))
+        self.release(name, release)
+
+    def seal(self, secret: dict) -> str:
         sealed = tool(
             "kubeseal", "--cert", self.folder / CERTIFICATE, "--format", "yaml", stdin=json.dumps(secret)
         )
-        assert "hello" not in sealed
-        (app / "secrets.yaml").write_text(sealed)
-        self.release(name, release)
+        assert not any(value in sealed for value in secret["stringData"].values())
+        return sealed
+
+    def switch_telemetry_on(self) -> None:
+        """As docs/runbooks/telemetry.md says. Only the real key opens production's secret, so this replaces it."""
+        telemetry = self.folder / "platform/cluster/telemetry"
+        patches = yaml.safe_load((telemetry / "export/kustomization.yaml").read_text())["patches"]
+        name = yaml.safe_load(patches[0]["patch"])[0]["value"][0]["secretRef"]["name"]
+        secret = {
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": {"name": name, "namespace": "telemetry"},
+            "stringData": {
+                "OTLP_ENDPOINT": "http://nobody.invalid/otlp",
+                "OTLP_USER": "made-up-user",
+                "OTLP_TOKEN": "made-up-token",
+            },
+        }
+        (telemetry / "export/grafana-cloud.yaml").write_text(self.seal(secret))
+        file = telemetry / "kustomization.yaml"
+        file.write_text(yaml.safe_dump({**yaml.safe_load(file.read_text()), "components": ["export"]}))
+
+    def metrics(self, namespace: str, app: str, port: int) -> str:
+        """What the telemetry gateway reads from a pod."""
+        [pod] = self.get("-n", namespace, "pods", "-l", f"app.kubernetes.io/name={app}")["items"]
+        path = f"/api/v1/namespaces/{namespace}/pods/{pod['metadata']['name']}:{port}/proxy/metrics"
+        return self.harness.kubectl("get", "--raw", path)
 
     def release(self, name: str, release: dict) -> None:
         file = self.folder / "delivery/apps" / name / "release.yaml"
@@ -139,6 +167,7 @@ def factory(empty_cluster, images, tmp_path_factory):
     """The cluster after a rebuild: two applications run v1, and nothing was applied by hand but the bootstrap."""
     factory = Factory(empty_cluster, tmp_path_factory.mktemp("factory"))
     factory.bootstrap("new-key", "--replace")  # Production's certificate may be there.
+    factory.switch_telemetry_on()
     for name in ("good", "bad"):
         factory.add_app(name, images["v1"])
     factory.promote(factory.merge("Everything that production needs"))
@@ -157,7 +186,7 @@ def test_an_empty_cluster_becomes_production_from_git_alone(factory):
     names = {item["metadata"]["name"] for item in factory.get("-n", "argocd", "applications")["items"]}
     assert names == {
         *("production", "platform-argo-cd", "platform-argo-rollouts", "platform-sealed-secrets"),
-        *("platform-policies", "good", "bad"),
+        *("platform-policies", "platform-telemetry", "good", "bad"),
     }
     for name in ("good", "bad"):
         answer = wait_for("the first page", lambda name=name: factory.visitors(name).request(), 30)
@@ -296,6 +325,21 @@ def test_argo_cd_keeps_the_version_that_argo_rollouts_puts_in_a_selector(factory
     for service in ("room", "room-preview", "web", "web-canary"):
         selector = factory.get("-n", "good", "service", service)["spec"]["selector"]
         assert "rollouts-pod-template-hash" in selector
+
+
+def test_argo_reports_what_the_alerts_ask_for(factory, releases):
+    """The alerts ReleaseWithdrawn and OutOfStepWithGit select these labels. The other alerts: tests/telemetry."""
+    rollouts = factory.metrics("argo-rollouts", "argo-rollouts", 8090).splitlines()
+    [withdrawn] = [line for line in rollouts if line.startswith('rollout_info{name="web",namespace="bad"')]
+    assert 'phase="Degraded"' in withdrawn and withdrawn.endswith(" 1")
+    applications = factory.metrics("argocd", "argocd-application-controller", 8082).splitlines()
+    [policies] = [
+        line
+        for line in applications
+        if line.startswith("argocd_app_info{") and 'name="platform-policies"' in line
+    ]
+    for label in ('sync_status="Synced"', 'health_status="Healthy"', 'project="platform"'):
+        assert label in policies
 
 
 def test_reverting_the_release_in_git_makes_it_healthy(factory, releases, images):

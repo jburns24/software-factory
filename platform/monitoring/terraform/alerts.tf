@@ -73,7 +73,7 @@ resource "grafana_contact_point" "owner" {
 
 resource "grafana_notification_policy" "this" {
   contact_point   = grafana_contact_point.owner.name
-  group_by        = ["alertname", "job", "workflow"]
+  group_by        = ["alertname", "job", "workflow", "namespace", "name", "container"]
   group_wait      = "30s"
   group_interval  = "5m"
   repeat_interval = "1d"

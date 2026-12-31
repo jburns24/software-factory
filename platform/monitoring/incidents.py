@@ -37,10 +37,12 @@ def by_key(alerts):
     found = {}
     for alert in alerts:
         labels = alert["labels"]
-        # Grafana renames an alert to DatasourceError when it cannot run the rule.
-        subject = (
-            labels.get("job") or labels.get("workflow") or labels.get("rulename", "factory").replace(" ", "-")
-        )
+        # What it is about, so that two applications with the same problem get an issue each. Grafana renames an
+        # alert to DatasourceError when it cannot run the rule.
+        parts = [
+            labels[part] for part in ("job", "workflow", "namespace", "name", "container") if labels.get(part)
+        ]
+        subject = "/".join(parts) or labels.get("rulename", "factory").replace(" ", "-")
         found[f"{labels['alertname']}/{subject}"] = alert
     return found
 

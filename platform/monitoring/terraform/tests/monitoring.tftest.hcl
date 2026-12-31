@@ -45,8 +45,15 @@ run "every_app_is_probed" {
 
 run "every_rule_reaches_grafana" {
   assert {
-    condition     = sum([for group in grafana_rule_group.this : length(group.rule)]) == 5
+    condition     = sum([for group in grafana_rule_group.this : length(group.rule)]) == 15
     error_message = "A rule in rules.yaml was lost on the way."
+  }
+}
+
+run "the_dashboard_reaches_grafana" {
+  assert {
+    condition     = length(jsondecode(grafana_dashboard.this["production"].config_json).panels) > 5
+    error_message = "The dashboard lost its panels on the way."
   }
 }
 

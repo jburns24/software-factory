@@ -17,3 +17,4 @@ status to `Superseded by NNNN`. Adding what experience later proved right or wro
 | [0008](0008-outside-in-monitoring.md) | Watch production from outside, with alert rules that are tested | Accepted |
 | [0009](0009-golden-path.md) | Give every application one path to production, and test the path itself | Accepted |
 | [0010](0010-production-follows-a-pinned-commit.md) | Let production follow one commit, named in Git | Accepted |
+| [0011](0011-one-way-out-for-telemetry.md) | Send telemetry through one gateway that keeps to a budget | Accepted |

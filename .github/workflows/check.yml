@@ -74,7 +74,7 @@ jobs:
   golden-path:
     # The processor type of the production nodes.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +91,9 @@ jobs:
         run: uv run --locked pytest -q -m golden_path tests/golden_path/test_web_service_chart.py
       - name: Release good and bad versions in a cluster like production
         run: uv run --locked pytest -v -m golden_path tests/golden_path/test_golden_path.py --durations=5
+      - name: Send telemetry to a stand-in for Grafana Cloud, and judge what arrives
+        if: ${{ !cancelled() }}
+        run: uv run --locked pytest -v -m golden_path tests/telemetry --durations=3
 
   bootstrap:
     runs-on: ubuntu-24.04-arm

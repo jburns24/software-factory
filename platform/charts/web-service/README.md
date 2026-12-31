@@ -35,7 +35,16 @@ A canary catches faults that appear only after a while. Blue-green does not: aft
 - A canary needs a route of its own. Give an API its own `paths` instead of calling it through another component: calls inside the
   cluster skip the shares and always reach the old version until the end.
 
-Every component gets an OpenTelemetry service name, version and environment. Telemetry is off until the platform has an address.
+## Telemetry
+
+Requests, errors and response times of every route are measured without the application doing anything. For more, use an
+OpenTelemetry SDK. It needs no settings: the chart gives every component a service name, version, environment and address.
+
+- **Traces** say where time went. All requests are counted, then errors, slow requests and a tenth of the rest are kept.
+- **Metrics** must have names that start with `app.`, such as `app.orders`. Others are dropped, because traces and the platform cover them.
+  Never use an ID, a name or a URL as a label: each value is a series of its own.
+- **Logs** go to the standard output, one line each, best as JSON with a `level`. Debug lines are dropped, and identical lines are
+  joined. The platform removes what looks like a password or a token, but do not rely on it.
 
 ## What Argo CD must respect
 

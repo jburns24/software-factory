@@ -3,7 +3,7 @@
 Grafana Cloud calls every public app from Ohio and Oregon every five minutes, and sends an email when an app is down.
 Everything is in [`platform/monitoring/`](../../platform/monitoring), and every merge to `main` applies it.
 [Decision 0008](../decisions/0008-outside-in-monitoring.md) has the reasons. For an alert, see
-[Respond to an alert](respond-to-an-alert.md).
+[Respond to an alert](respond-to-an-alert.md). What the cluster itself reports is in [the runbook for telemetry](telemetry.md).
 
 ## Set up
 
