@@ -1,0 +1,7 @@
+# Read by platform/backups. The database address is the MONTHLY_BUDGET_DB_URL secret in the "backups" environment.
+
+[database]
+schemas = ["public"]
+
+[storage]
+public_buckets = []

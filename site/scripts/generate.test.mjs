@@ -15,7 +15,7 @@ function copy(t) {
   for (const name of ['docs', 'factory', 'tests', 'README.md', '.github']) {
     cpSync(path.join(ROOT, name), path.join(root, name), { recursive: true });
   }
-  for (const name of ['runtime', 'site/scripts', 'site/package.json']) {
+  for (const name of ['delivery', 'platform', 'runtime', 'site/scripts', 'site/package.json']) {
     cpSync(path.join(ROOT, name), path.join(root, name), { recursive: true });
   }
   return root;

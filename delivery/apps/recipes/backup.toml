@@ -1,0 +1,7 @@
+# Read by platform/backups. The database address is the RECIPES_DB_URL secret in the "backups" environment.
+
+[database]
+schemas = ["public"]
+
+[storage]
+public_buckets = ["recipe-images"] # a database dump holds only the names of these files, so they are copied too

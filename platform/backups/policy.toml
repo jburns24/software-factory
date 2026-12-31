@@ -1,0 +1,11 @@
+# How long backups are kept, and the tools image. Which data each app backs up is in delivery/apps/<app>/backup.toml.
+
+[retention]
+daily_days = 35    # one backup a night
+monthly_days = 365 # the first backup of each month
+lock_days = 30     # nobody can delete or change a backup before this, not even with the storage key
+
+[tools]
+# Runs pg_dump and psql, and is the throwaway database for the restore drill.
+# The major version must not be older than Postgres at Supabase.
+postgres_image = "postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
