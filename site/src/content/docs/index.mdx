@@ -1,0 +1,30 @@
+---
+title: Software factory
+description: How to build and run a software factory, told by one that is being built in the open.
+template: splash
+hero:
+  title: Build a software factory, and see why each part is there
+  tagline: Agents write the changes. Checks and a person decide what ships. This site explains a real factory while it is being built, including what went wrong.
+  actions:
+    - text: See what exists today
+      link: /software-factory/status/
+      icon: right-arrow
+    - text: Read the learnings
+      link: /software-factory/learnings/
+      variant: minimal
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+A software factory is the system that turns a request into running software: the people and agents who do the work, the
+checks that decide what may ship, the path to production, and the signals that show whether it worked.
+
+This one runs a few small applications on a home Kubernetes cluster, using only free services. It is defined as code in one
+public repository, and most of this site is generated from that code.
+
+<CardGrid>
+  <LinkCard title="Principles" href="/software-factory/principles/" description="Flow, feedback and learning, each with the file that puts it into practice." />
+  <LinkCard title="Architecture" href="/software-factory/architecture/" description="Who may change what, and why everything passes through Git." />
+  <LinkCard title="Decisions" href="/software-factory/decisions/" description="Every lasting choice, with the options that were passed over." />
+  <LinkCard title="Build your own" href="/software-factory/build-your-own/" description="The order we would follow again, starting from nothing." />
+</CardGrid>
