@@ -1,0 +1,83 @@
+# Every alert of the factory, as standard Prometheus rules. Terraform loads them into Grafana, and rules_test.yaml runs
+# them against made-up outages with promtool. A query returns something only while there is a problem.
+#
+# The objective is 99% of probes good over 14 days, so the error budget is 1%, or 3 hours 22 minutes.
+# severity: page   somebody should look now
+# severity: ticket look within a day or two
+groups:
+  - name: apps
+    rules:
+      # Burning the budget 14.4 times too fast: a full outage gets here in about 9 minutes. The best location counts, so
+      # trouble near one probe does not page. The 15-minute window ends the alert soon after the app recovers.
+      - alert: AppDown
+        expr: |
+          1 - max by (job) (avg_over_time(probe_success[1h])) > 14.4 * 0.01
+          and
+          1 - max by (job) (avg_over_time(probe_success[15m])) > 14.4 * 0.01
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: "Probes from every location are failing."
+          runbook: docs/runbooks/respond-to-an-alert.md#an-app-is-down
+
+      # Three times too fast for a day: short failures that never page but would still miss the objective.
+      - alert: AppUnreliable
+        expr: |
+          1 - max by (job) (avg_over_time(probe_success[1d])) > 3 * 0.01
+          and
+          1 - max by (job) (avg_over_time(probe_success[2h])) > 3 * 0.01
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} keeps failing"
+          description: "At this rate it misses its 14-day objective."
+          runbook: docs/runbooks/respond-to-an-alert.md#an-app-keeps-failing
+
+      # Silence is not health. After removing an app on purpose, this fires for a day.
+      - alert: ProbeSilent
+        expr: |
+          count by (job) (count_over_time(probe_success{job!="alert-drill"}[1d]))
+          unless
+          count by (job) (count_over_time(probe_success[30m]))
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} is no longer being probed"
+          description: "Nobody would notice an outage. The free probe quota may be used up."
+          runbook: docs/runbooks/respond-to-an-alert.md#probes-went-silent
+
+  # Scheduled workflows report each success with heartbeat.py. One rule per workflow, because each has its own rhythm.
+  # The second half of each query covers a workflow that has never reported.
+  - name: scheduled-jobs
+    rules:
+      - alert: DatabaseBackupMissing
+        expr: |
+          time() - max(max_over_time(factory_job_success_timestamp_seconds{workflow="database-backup"}[10d])) > 30 * 3600
+          or
+          absent_over_time(factory_job_success_timestamp_seconds{workflow="database-backup"}[10d])
+        for: 10m
+        labels:
+          severity: page
+          workflow: database-backup
+        annotations:
+          summary: "No verified database backup for more than 30 hours"
+          description: "The nightly backup failed, or never started."
+          runbook: docs/runbooks/respond-to-an-alert.md#a-scheduled-job-is-missing
+
+      - alert: IncidentSyncMissing
+        expr: |
+          time() - max(max_over_time(factory_job_success_timestamp_seconds{workflow="incident-sync"}[10d])) > 6 * 3600
+          or
+          absent_over_time(factory_job_success_timestamp_seconds{workflow="incident-sync"}[10d])
+        for: 10m
+        labels:
+          severity: ticket
+          workflow: incident-sync
+        annotations:
+          summary: "Alerts have not been copied to GitHub for more than 6 hours"
+          description: "Alerts still arrive by email, but they open no incident issue."
+          runbook: docs/runbooks/respond-to-an-alert.md#a-scheduled-job-is-missing

@@ -1,0 +1,44 @@
+name: incident sync
+
+on:
+  schedule:
+    - cron: "*/15 * * * *" # GitHub often starts these late. Email carries the urgent part.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: incident-sync
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    environment:
+      name: monitoring
+      deployment: false
+    env:
+      GRAFANA_STACK: ${{ vars.GRAFANA_STACK }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.GRAFANA_STACK != ''
+        name: Copy alerts to issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GRAFANA_VIEWER_TOKEN: ${{ secrets.GRAFANA_VIEWER_TOKEN }}
+        run: python3 platform/monitoring/incidents.py sync
+      - if: env.GRAFANA_STACK != ''
+        name: Report that the sync works
+        env:
+          OTLP_ENDPOINT: ${{ vars.OTLP_ENDPOINT }}
+          OTLP_USER: ${{ vars.OTLP_USER }}
+          OTLP_TOKEN: ${{ secrets.OTLP_TOKEN }}
+        run: python3 platform/monitoring/heartbeat.py incident-sync

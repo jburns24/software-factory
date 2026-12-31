@@ -13,7 +13,7 @@ Each top-level folder has one reason to change. `delivery` uses `platform`, and 
 | --- | --- | --- |
 | [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Defined, not running |
 | [`runtime/`](runtime/claude/README.md) | Adapters that run the definition on an agent vendor | Planned |
-| `platform/` | What every application stands on: cluster, cloud settings, charts, policies | Planned |
+| [`platform/`](platform) | What every application stands on: cluster, cloud settings, charts, policies | [Backups](docs/runbooks/restore-a-database.md) and [monitoring](docs/runbooks/monitoring.md) built, waiting for accounts |
 | `delivery/apps/` | One folder per application: how it is deployed, and which digest | Planned |
 | [`tests/`](tests) | Checks on everything above | Factory checks |
 | [`docs/`](docs/decisions/README.md) | Decisions, and later learnings, incidents and runbooks | Decisions |

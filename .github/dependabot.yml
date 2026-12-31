@@ -10,3 +10,7 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     groups: { checks: { patterns: ["*"] } }
+  - package-ecosystem: terraform
+    directory: /platform/monitoring/terraform
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }

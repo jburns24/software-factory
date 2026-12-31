@@ -1,0 +1,152 @@
+name: monitoring
+
+on:
+  pull_request:
+    paths: &paths
+      - "platform/monitoring/**"
+      - "delivery/apps/*/monitoring.yaml"
+      - ".github/workflows/monitoring.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: Raise a real alert against a target that cannot answer, then clean up (about 20 minutes)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: 1.17.3
+  TERRAFORM_SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Run the alert rules against made-up outages
+        env:
+          MONITORING_INTEGRATION: "1"
+        run: uv run --locked pytest -q platform/monitoring
+      - name: Install Terraform
+        run: |
+          file="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          curl -fsSLo "$RUNNER_TEMP/$file" "https://releases.hashicorp.com/terraform/$TERRAFORM_VERSION/$file"
+          echo "$TERRAFORM_SHA256  $RUNNER_TEMP/$file" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bin"
+          unzip -qo "$RUNNER_TEMP/$file" terraform -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: TEMPORARY, print the provider lock file
+        working-directory: platform/monitoring/terraform
+        run: terraform providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64 && cat .terraform.lock.hcl
+      - name: Test the Terraform code without an account
+        working-directory: platform/monitoring/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+          terraform test
+
+  # Not a required check, because it also fails when an app is down.
+  targets:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Call every address that would be probed
+        env:
+          MONITORING_LIVE: "1"
+        run: uv run --locked pytest -q platform/monitoring -k test_address_answers
+
+  # These logs are public. Terraform hides the values marked sensitive.
+  apply:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: monitoring-apply # one writer at a time
+    environment:
+      name: monitoring # holds the secrets, and serves only the main branch
+      deployment: false
+    defaults:
+      run:
+        working-directory: platform/monitoring/terraform
+    env:
+      GRAFANA_STACK: ${{ vars.GRAFANA_STACK }}
+      TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup
+        name: See whether the accounts exist yet
+        run: |
+          if [ -n "$GRAFANA_STACK" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Nothing applied, because monitoring is not set up. See docs/runbooks/monitoring.md."
+          fi
+      - if: steps.setup.outputs.ready
+        name: Install Terraform
+        run: |
+          file="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          curl -fsSLo "$RUNNER_TEMP/$file" "https://releases.hashicorp.com/terraform/$TERRAFORM_VERSION/$file"
+          echo "$TERRAFORM_SHA256  $RUNNER_TEMP/$file" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bin"
+          unzip -qo "$RUNNER_TEMP/$file" terraform -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - if: steps.setup.outputs.ready
+        name: Create the workspace that stores the state
+        env:
+          TOKEN: ${{ secrets.TF_API_TOKEN }}
+        # Left to itself, Terraform would create a workspace that also runs the plans, without our variables.
+        run: |
+          status="$(curl -sS -o "$RUNNER_TEMP/answer" -w '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/vnd.api+json" \
+            -d '{"data":{"type":"workspaces","attributes":{"name":"software-factory-monitoring","execution-mode":"local"}}}' \
+            "https://app.terraform.io/api/v2/organizations/$TF_CLOUD_ORGANIZATION/workspaces")"
+          case "$status" in
+            201) echo "Created." ;;
+            422) echo "It exists already." ;;
+            *) echo "::error::HCP Terraform answered $status. Check TF_API_TOKEN and TF_CLOUD_ORGANIZATION."; exit 1 ;;
+          esac
+      - if: steps.setup.outputs.ready
+        name: Apply
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+          TF_VAR_grafana_cloud_token: ${{ secrets.GRAFANA_CLOUD_TOKEN }}
+          TF_VAR_grafana_stack: ${{ vars.GRAFANA_STACK }}
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+          TF_VAR_drill: ${{ inputs.drill || false }}
+        run: |
+          terraform init -lockfile=readonly
+          terraform apply -auto-approve
+      - if: steps.setup.outputs.ready && inputs.drill
+        name: Wait for the alert
+        env:
+          GRAFANA_VIEWER_TOKEN: ${{ secrets.GRAFANA_VIEWER_TOKEN }}
+        run: python3 ../incidents.py wait alert-drill
+      - if: always() && steps.setup.outputs.ready && inputs.drill
+        name: End the drill
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+          TF_VAR_grafana_cloud_token: ${{ secrets.GRAFANA_CLOUD_TOKEN }}
+          TF_VAR_grafana_stack: ${{ vars.GRAFANA_STACK }}
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+        run: terraform apply -auto-approve
