@@ -24,7 +24,9 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 TOOLS = Path(__file__).resolve().parent / "tools"
 MACHINE = Path(__file__).resolve().parent / "machine"
 # k3d's helper image. A k3d built from source does not know its own release, so it is named here.
-K3D_TOOLS_IMAGE = "ghcr.io/k3d-io/k3d-tools:5.9.0"
+K3D_TOOLS_IMAGE = (
+    "ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d"
+)
 REGISTRY_PORT = 5000
 
 # What differs from production, and nothing else.
@@ -270,7 +272,9 @@ def up(options) -> int:
             print(f"{namespace}/{name}: {phase}")
         for host in sorted({c["route"]["host"] for c in components.values() if "route" in c}):
             port = harness.port(443)
-            print(f"curl --insecure --resolve {host}:{port}:127.0.0.1 https://{host}:{port}/")
+            print(
+                f"curl --insecure --noproxy {host} --resolve {host}:{port}:127.0.0.1 https://{host}:{port}/"
+            )
         return 0 if set(phases.values()) == {"Healthy"} else 1
 
 

@@ -89,8 +89,3 @@ jobs:
         run: uv run --locked pytest -q -m golden_path tests/golden_path/test_web_service_chart.py
       - name: Release good and bad versions in a cluster like production
         run: uv run --locked pytest -v -m golden_path tests/golden_path/test_golden_path.py --durations=5
-      - name: Temporary, print digests to pin
-        if: always()
-        run: |
-          docker buildx imagetools inspect quay.io/argoproj/argo-rollouts:v1.11.0 | head -4
-          docker buildx imagetools inspect ghcr.io/k3d-io/k3d-tools:5.9.0 | head -4
