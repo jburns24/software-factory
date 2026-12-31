@@ -35,6 +35,7 @@ LINES = [
     "a line that says nothing about itself",
     "INFO login with password=hunter2 and Authorization: Bearer abc.def",
     "INFO connecting to postgres://admin:hunter2@db.example.com/app",
+    "INFO request with Cookie: theme=dark; session=hunter2; other=hunter2",
     *["INFO the same again"] * 500,
 ]
 
@@ -111,6 +112,18 @@ def trace(name: str, milliseconds: int = 20, failed: bool = False, attributes: d
         "status": {"code": 2} if failed else {},
         "attributes": otlp_attributes(attributes or {}),
     }
+
+
+def failure_with_secrets() -> dict:
+    """The places where a program could put a secret by accident."""
+    attributes = {"url.query": "token=hunter2&page=2", "http.request.header.cookie": "a=b"}
+    span = trace("GET /secret", failed=True, attributes=attributes)
+    span["status"]["message"] = "no route to postgres://admin:hunter2@db.example.com"
+    message = {"exception.message": "refused: password=hunter2"}
+    span["events"] = [
+        {"name": "exception", "timeUnixNano": span["endTimeUnixNano"], "attributes": otlp_attributes(message)}
+    ]
+    return span
 
 
 def spans_request(service: str, spans: list[dict]) -> dict:
@@ -207,11 +220,7 @@ def prepare(world: World, folder) -> World:
             trace("GET /any", failed=True, attributes={"user_agent.original": "kube-probe/1.37"})
             for _ in range(20)
         ),
-        trace(
-            "GET /secret",
-            failed=True,
-            attributes={"url.query": "token=hunter2&page=2", "http.request.header.cookie": "a=b"},
-        ),
+        failure_with_secrets(),
     ]
     assert world.send("traces", spans_request("shop-web", spans)) == "200"
     many = [trace(f"GET /item/{number}") for number in range(1000)]
@@ -318,6 +327,9 @@ def test_no_secret_leaves_the_cluster(world):
     assert "login with password=***" in sent
     assert "postgres://***@db.example.com" in sent
     assert "token=***&page=2" in sent
+    assert "Cookie: ***" in sent
+    assert "no route to postgres://***@db" in sent
+    assert "refused: password=***" in sent
     for secret in ("hunter2", "abc.def", "http.request.header.cookie"):
         assert secret not in sent
 
