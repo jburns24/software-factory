@@ -15,9 +15,10 @@ whether a person or an agent wrote it.
 **Agents cannot reach production.** Cloud agents change Git and nothing else. One workstation holds the cluster's
 credentials, and it only sets up and repairs the cluster, with the owner's approval for each write.
 
-**The cluster pulls.** _Planned._ Argo CD in the cluster will fetch each approved release from Git. No outside system then
-needs a way in, and a manual change to the cluster is undone by itself.
-[Decision 0003](/software-factory/decisions/0003-cluster-pulls-releases/) has the reasons.
+**The cluster pulls.** _Tested, not yet in production._ Argo CD in the cluster runs one commit, named in Git, and only the owner moves
+it. No outside system needs a way in, and a manual change to the cluster is undone by itself. Decisions
+[0003](/software-factory/decisions/0003-cluster-pulls-releases/) and
+[0010](/software-factory/decisions/0010-production-follows-a-pinned-commit/) have the reasons.
 
 **The cluster stores nothing.** Data lives in cloud services, so any node can be rebuilt from Git. We learned this
 [by losing a node](/software-factory/learnings/2026-12-29-storage-was-one-machine/).

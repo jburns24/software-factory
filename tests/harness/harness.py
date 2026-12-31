@@ -99,7 +99,12 @@ class Harness:
         return self.server in run("docker", "ps", "--format", "{{.Names}}").split()
 
     def create(self, image: str | None = None) -> None:
-        """Start two nodes, as production has, and install the platform."""
+        """Start two nodes, as production has, and install what applications need, without Argo CD."""
+        self.start(image)
+        self.install_platform()
+
+    def start(self, image: str | None = None) -> None:
+        """Start two empty nodes."""
         if not self.exists():
             image = (
                 image or yaml.safe_load((self.platform / "cluster/k3s/version.yaml").read_text())["testImage"]
@@ -114,7 +119,6 @@ class Harness:
                 *extra,
                 env={"K3D_IMAGE_TOOLS": os.environ.get("K3D_IMAGE_TOOLS", K3D_TOOLS_IMAGE)},
             )
-        self.install_platform()
 
     def _local_settings(self) -> list[str]:
         """Adapt to the machine, mostly to a Claude cloud session. None of it changes how applications run."""
@@ -150,8 +154,23 @@ class Harness:
         """The kubectl inside the server, which always matches the cluster's version."""
         return run("docker", "exec", "-i", self.server, "kubectl", *args, **options)
 
+    def kubectl_command(self, folder: Path) -> Path:
+        """Write a kubectl for scripts that run on this machine. It copies the folders it is given to the server."""
+        command = folder / "kubectl"
+        command.write_text(
+            "#!/bin/sh\n"
+            'for argument; do if [ -d "$argument" ]; then\n'
+            f'  docker exec {self.server} rm -rf "$argument" && '
+            f'docker exec {self.server} mkdir -p "$argument" && '
+            f'docker cp --quiet "$argument/." "{self.server}:$argument" || exit\n'
+            "fi; done\n"
+            f'exec docker exec -i {self.server} kubectl "$@"\n'
+        )
+        command.chmod(0o755)
+        return command
+
     def apply(self, manifests: str, *args, **options) -> str:
-        """Apply as Argo CD does by default. Strict validation also rejects fields that do not exist.
+        """Apply as Argo CD does (tests/bootstrap has the real one). Strict validation also rejects fields that do not exist.
 
         Not server-side: that replaces a Service's whole selector, including the version that Argo Rollouts
         added to it, and visitors would reach the old and the new version at random.

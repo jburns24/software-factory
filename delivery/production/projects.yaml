@@ -1,0 +1,45 @@
+# What each kind of Application may touch. The word "set" marks a field that kustomization.yaml fills in.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+spec:
+  description: Everything that applications stand on
+  sourceRepos: [set]
+  destinations: [{ server: https://kubernetes.default.svc, namespace: "*" }]
+  clusterResourceWhitelist: [{ group: "*", kind: "*" }]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+spec:
+  description: Applications. They get what the web-service chart makes, in a namespace of their own.
+  sourceRepos: [set]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: "*" }
+    - { server: https://kubernetes.default.svc, namespace: "!kube-*" }
+    - { server: https://kubernetes.default.svc, namespace: "!argo*" }
+    - { server: https://kubernetes.default.svc, namespace: "!default" }
+  clusterResourceWhitelist: [{ group: "", kind: Namespace }]
+  namespaceResourceWhitelist:
+    - { group: "", kind: ConfigMap }
+    - { group: "", kind: Service }
+    - { group: argoproj.io, kind: AnalysisTemplate }
+    - { group: argoproj.io, kind: Rollout }
+    - { group: bitnami.com, kind: SealedSecret }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: policy, kind: PodDisruptionBudget }
+    - { group: traefik.io, kind: IngressRoute }
+    - { group: traefik.io, kind: Middleware }
+    - { group: traefik.io, kind: TraefikService }
+---
+# Argo CD creates this project if it is missing, and allows everything in it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+spec:
+  description: Closed. Use platform or apps.
+  sourceRepos: []
+  destinations: []

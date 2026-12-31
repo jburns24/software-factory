@@ -33,6 +33,16 @@ KEEP_CLUSTER=1 uv run pytest -m golden_path tests/golden_path     # then: harnes
 The tests release a good version, one that answers with errors, one that breaks after a while and one that never starts. Two
 visitors keep asking for pages meanwhile, and the tests judge what those visitors saw.
 
+## Test a rebuild
+
+```sh
+uv run pytest -m golden_path tests/bootstrap
+```
+
+This starts an empty cluster and installs production on it with [the script](../../platform/bootstrap/bootstrap.py) that the workstation
+uses. A small Git server on this machine stands in for GitHub. The tests then change the cluster by hand, promote a good and a broken
+version by commit, and take the sealing key away. The golden path tests above skip Argo CD, so that they stay quick.
+
 ## What differs from production
 
 - Release checks last 15 seconds instead of 60, and deadlines are shorter. See `TEST_PLATFORM` in [harness.py](harness.py).

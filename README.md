@@ -13,9 +13,10 @@ Each top-level folder has one reason to change. `delivery` uses `platform`, and 
 | --- | --- | --- |
 | [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Defined, not running |
 | [`runtime/`](runtime/claude/README.md) | Adapters that run the definition on an agent vendor | Planned |
-| [`platform/`](platform) | What every application stands on: cluster, cloud settings, charts, policies | [Database backups](docs/runbooks/restore-a-database.md) and [outside monitoring](docs/runbooks/monitoring.md) built, waiting for credentials. [Golden path](platform/charts/web-service/README.md) and policies built and tested, not yet in production |
+| [`platform/`](platform) | What every application stands on: cluster, cloud settings, charts, policies | [Database backups](docs/runbooks/restore-a-database.md) and [outside monitoring](docs/runbooks/monitoring.md) built, waiting for credentials. [Golden path](platform/charts/web-service/README.md) and policies built and tested, and [releases pulled from Git](docs/runbooks/cluster.md) by Argo CD. Not yet in production |
 | [`delivery/apps/`](delivery/apps) | One folder per application: how it is deployed, and which digest | Backup and monitoring settings. Deployment is planned |
-| [`tests/`](tests) | Checks on everything above, and a [test cluster](tests/harness/README.md) like production | Factory checks, and releases of good and bad versions |
+| [`delivery/production/`](delivery/production) | Which commit production runs. Merging a change here changes production | Built and tested, not yet in production |
+| [`tests/`](tests) | Checks on everything above, and a [test cluster](tests/harness/README.md) like production | Factory checks, releases of good and bad versions, and a rebuild from nothing |
 | [`docs/`](docs) | [Decisions](docs/decisions/README.md), [learnings](docs/learnings/README.md) and [runbooks](docs/runbooks), and later incidents | Decisions, learnings and runbooks |
 | [`site/`](site) | The [teaching site](https://jburns24.github.io/software-factory/), built from `docs/`, `factory/` and this table | Published from `main` |
 
@@ -37,7 +38,8 @@ uv run actionlint && uv run zizmor --offline .github
 ```
 
 To change the chart, the policies or the test cluster, also run
-[the golden path tests](tests/harness/README.md#test-the-golden-path).
+[the golden path tests](tests/harness/README.md#test-the-golden-path), and for the cluster's own components
+[the rebuild test](tests/harness/README.md#test-a-rebuild).
 
 CI also scans the history for secrets and home network details with [gitleaks](.gitleaks.toml).
 
