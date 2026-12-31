@@ -149,15 +149,16 @@ groups:
           description: "It restarted more than three times within an hour."
           runbook: docs/runbooks/respond-to-an-alert.md#a-container-keeps-restarting
 
+      # In this metric a rollout that kubectl calls Degraded has one of these phases.
       - alert: ReleaseWithdrawn
         expr: |
-          max by (namespace, name) (rollout_info{phase="Degraded"}) > 0
+          max by (namespace, name) (rollout_info{phase=~"Abort|Timeout|Error|InvalidSpec"}) > 0
         for: 5m
         labels:
           severity: ticket
         annotations:
           summary: "The new version of {{ $labels.namespace }}/{{ $labels.name }} was withdrawn"
-          description: "Its release check failed. Visitors have the previous version, and Git still names the new one."
+          description: "It failed its release check or never started. Visitors have the previous version, and Git still names the new one."
           runbook: docs/runbooks/respond-to-an-alert.md#a-release-was-withdrawn
 
       # An application that is only degraded has the alert above.

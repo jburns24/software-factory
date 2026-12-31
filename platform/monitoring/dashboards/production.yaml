@@ -69,7 +69,7 @@ panels:
       - refId: A
         legendFormat: ""
         expr: >-
-          count(rollout_info{phase="Degraded"}) or vector(0)
+          count(rollout_info{phase=~"Abort|Timeout|Error|InvalidSpec"}) or vector(0)
   - id: 6
     title: "Out of step with Git"
     type: stat

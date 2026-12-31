@@ -9,8 +9,12 @@ In a test cluster, only the first measurement of each node had a name. The colle
 the next, so the first one took the name away from all others. The alert for a full disk compares two of these measurements by node. For
 some nodes it could have stayed quiet.
 
+The same day, an alert for a withdrawn release asked for the state `Degraded`, the word that every tool shows. In the metric that state is
+called `Abort`. The alert passed its test, because the test had the same wrong word in its made-up data.
+
 ## Evidence
 
+[The run](https://github.com/jburns24/software-factory/actions/runs/53009666203/job/164136115643) that found the wrong word.
 [The configuration](../../platform/cluster/telemetry/gateway-config.yaml), `transform/metric_labels`, which now has separate groups, and
 [the test](../../tests/telemetry/test_telemetry.py) `test_every_point_keeps_its_labels`.
 

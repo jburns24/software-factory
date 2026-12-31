@@ -6,6 +6,7 @@ The tests tell one story and run in order. `good` and `bad` are two copies of th
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -330,8 +331,13 @@ def test_argo_cd_keeps_the_version_that_argo_rollouts_puts_in_a_selector(factory
 def test_argo_reports_what_the_alerts_ask_for(factory, releases):
     """The alerts ReleaseWithdrawn and OutOfStepWithGit select these labels. The other alerts: tests/telemetry."""
     rollouts = factory.metrics("argo-rollouts", "argo-rollouts", 8090).splitlines()
-    [withdrawn] = [line for line in rollouts if line.startswith('rollout_info{name="web",namespace="bad"')]
-    assert 'phase="Degraded"' in withdrawn and withdrawn.endswith(" 1")
+    rules = (REPOSITORY / "platform/monitoring/rules.yaml").read_text()
+    withdrawn = re.compile(f'phase="({re.search(r"rollout_info.phase=~.([^\"]+)", rules)[1]})".* 1$')
+    for name, expected in (("good", False), ("bad", True)):
+        for component in ("web", "room"):
+            start = f'rollout_info{{name="{component}",namespace="{name}"'
+            [line] = [line for line in rollouts if line.startswith(start)]
+            assert bool(withdrawn.search(line)) == expected, line
     applications = factory.metrics("argocd", "argocd-application-controller", 8082).splitlines()
     [policies] = [
         line
