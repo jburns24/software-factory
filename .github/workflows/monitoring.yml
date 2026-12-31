@@ -46,9 +46,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           unzip -qo "$RUNNER_TEMP/$file" terraform -d "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: TEMPORARY, print the provider lock file
-        working-directory: platform/monitoring/terraform
-        run: terraform providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64 && cat .terraform.lock.hcl
       - name: Test the Terraform code without an account
         working-directory: platform/monitoring/terraform
         run: |
