@@ -38,4 +38,5 @@ already fills its pool of 15 connections. Everything has to be free.
 - The encryption key is the one thing that must not be lost. It lives in the owner's password manager.
 - The drill compares row counts, not values. A dump that changed values but kept every row would pass.
 - Personal data that was deleted in an app stays in the copies for up to a year.
-- A run that never starts raises no alarm yet. The outside monitoring has to watch for it.
+- A run that never starts raises no alarm yet. The outside monitoring has to watch for it. (2026-12-31: it does,
+  see [0008](0008-outside-in-monitoring.md).)
