@@ -40,7 +40,8 @@ Finish with a drill.
 ## Prove that an outage reaches you
 
 In the Actions tab, run **monitoring** with **drill** ticked. It adds a probe of an address that cannot answer, waits for the
-alert, and removes the probe again. Expect a green run, an email, and an issue that later closes by itself.
+alert, and removes the probe again. Expect a green run and an email. If the copy to GitHub happens to run meanwhile, an issue opens too, and later closes by
+itself.
 Repeat it after changing how alerts are sent.
 
 ## Add an app
