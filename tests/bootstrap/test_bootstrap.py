@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 from git_server import serve
-from harness import REPOSITORY, TEST_PLATFORM, Harness, run, tool, wait_for
+from harness import CURL_IMAGE, REPOSITORY, TEST_PLATFORM, Harness, run, tool, wait_for
 from visitors import Visitors
 
 pytestmark = pytest.mark.golden_path
@@ -131,10 +131,29 @@ class Factory:
         file.write_text(yaml.safe_dump({**yaml.safe_load(file.read_text()), "components": ["export"]}))
 
     def metrics(self, namespace: str, app: str, port: int) -> str:
-        """What the telemetry gateway reads from a pod."""
+        """What the telemetry gateway reads from a pod. Asked from its namespace, because network policies decide."""
         [pod] = self.get("-n", namespace, "pods", "-l", f"app.kubernetes.io/name={app}")["items"]
-        path = f"/api/v1/namespaces/{namespace}/pods/{pod['metadata']['name']}:{port}/proxy/metrics"
-        return self.harness.kubectl("get", "--raw", path)
+        kubectl, reader = self.harness.kubectl, ("-n", "telemetry")
+        if not kubectl(*reader, "get", "pod", "reader", "--ignore-not-found", "-o", "name"):
+            kubectl(*reader, "run", "reader", "--image", CURL_IMAGE, "--command", "--", "sleep", "infinity")
+        kubectl(*reader, "wait", "--for=condition=Ready", "pod/reader", "--timeout=120s")
+        return kubectl(
+            *(
+                *reader,
+                "exec",
+                "reader",
+                "--",
+                "curl",
+                "--silent",
+                "--show-error",
+                "--fail",
+                "--max-time",
+                "60",
+            ),
+            # A network policy lets a new pod through a moment after it starts.
+            *("--connect-timeout", "2", "--retry", "20", "--retry-delay", "1", "--retry-all-errors"),
+            f"http://{pod['status']['podIP']}:{port}/metrics",
+        )
 
     def release(self, name: str, release: dict) -> None:
         file = self.folder / "delivery/apps" / name / "release.yaml"

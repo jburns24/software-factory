@@ -28,6 +28,8 @@ K3D_TOOLS_IMAGE = (
     "ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d"
 )
 REGISTRY_PORT = 5000
+# For tests that ask something from inside the cluster.
+CURL_IMAGE = "curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 
 # What differs from production, and nothing else.
 TEST_PLATFORM = {

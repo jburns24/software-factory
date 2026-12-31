@@ -12,7 +12,7 @@ import time
 import pytest
 import yaml
 from grafana_stand_in import GrafanaStandIn, collector_image
-from harness import REPOSITORY, run, wait_for
+from harness import CURL_IMAGE, REPOSITORY, run, wait_for
 from visitors import Visitors
 
 pytestmark = pytest.mark.golden_path
@@ -21,7 +21,6 @@ SAMPLE = REPOSITORY / "tests/golden_path/sample"
 CHART = yaml.safe_load((REPOSITORY / "platform/charts/web-service/values.yaml").read_text())
 APPS_ENDPOINT = CHART["platform"]["otlpEndpoint"]
 AGENTS_ENDPOINT = "http://gateway.telemetry:14317"
-CURL = "curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 
 LINES = [
     "INFO started",
@@ -193,7 +192,7 @@ def prepare(world: World, folder) -> World:
     nodes.kubectl("-n", "kube-system", "rollout", "status", "deploy/traefik", "--timeout=120s")
     manifests = [
         yaml.safe_load(part)
-        for part in WORLD.replace("CURL_IMAGE", CURL)
+        for part in WORLD.replace("CURL_IMAGE", CURL_IMAGE)
         .replace("WEB_IMAGE", f"{image['repository']}@{image['digest']}")
         .split("\n---\n")
     ]
