@@ -24,7 +24,9 @@ and it does not let an author approve their own pull request. A model also judge
 
 ## Consequences
 
-- GitHub does not enforce `propose` in `autonomy.yaml`. An agent with write access could merge a green pull request. Until
-  that changes, not merging is an instruction to agents and not a barrier.
+- On the day of this decision, the owner let agents merge in this repository. `autonomy.yaml` records it as `promote-gated`
+  for docs, dependency and platform changes. Production still needs the owner.
+- GitHub does not enforce `autonomy.yaml`. An agent with write access could merge any green pull request, so `propose` is
+  an instruction to agents and not a barrier.
 - In an emergency, the owner disables the ruleset in the settings and enables it again.
 - Editing the file does not change GitHub. See [the README](../../README.md#branch-rules) for how to apply it.

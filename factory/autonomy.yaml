@@ -2,9 +2,12 @@
 # propose: agents open the PR, the owner merges and promotes
 # promote-gated: merge is automatic on green, the owner approves production
 # full: merge and canary are automatic; a failed canary rolls back by itself
+#
+# On 2026-12-30 the owner gave the factory's agents ownership of this repository. That covers merging here.
+# It does not cover the application repositories, so `app` stays at propose, and so does `secrets`.
 classes:
-  docs: propose
+  docs: promote-gated
   app: propose
-  dependency: propose
-  platform: propose
+  dependency: promote-gated
+  platform: promote-gated
   secrets: propose
