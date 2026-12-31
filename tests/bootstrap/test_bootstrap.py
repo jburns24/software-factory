@@ -268,6 +268,10 @@ def releases(factory, images):
         factory.promote(merged)
         factory.look_now()
 
+        def look_at_share():
+            weighted = factory.get("-n", "good", "traefikservice", "web")["spec"]["weighted"]["services"]
+            shares.append(next(s["weight"] for s in weighted if s["name"] == "web-canary"))
+
         def finished():
             # Look again all the time, so that self-healing has every chance to undo a canary.
             factory.look_now()
@@ -275,8 +279,7 @@ def releases(factory, images):
                 *("-n", "argocd", "annotate", "application", "good", "--overwrite"),
                 "argocd.argoproj.io/refresh=hard",
             )
-            weighted = factory.get("-n", "good", "traefikservice", "web")["spec"]["weighted"]["services"]
-            shares.append(next(s["weight"] for s in weighted if s["name"] == "web-canary"))
+            look_at_share()
             phases = {}
             for name, component in itertools.product(("good", "bad"), ("web", "room")):
                 rollout = factory.harness.rollout(name, component)
@@ -293,6 +296,8 @@ def releases(factory, images):
 
         phases = wait_for("both releases to settle", finished, 300)
         time.sleep(6)  # What visitors get now is where they stay.
+        # The share goes back to zero just before the release settles, so the last look above can be too early.
+        look_at_share()
     finally:
         for each in visitors.values():
             each.__exit__()
