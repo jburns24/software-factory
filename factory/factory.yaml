@@ -1,0 +1,99 @@
+schemaVersion: "0.2.0"
+name: homelab-software-factory
+description: Builds, releases and operates the homelab applications on k3s, and teaches how it does so.
+
+codeForges: [github]
+repositories:
+  - { owner: jburns24, name: software-factory }
+  - { owner: jburns24, name: recipes, deferred: true }
+  - { owner: jburns24, name: monthly-budget, deferred: true }
+  - { owner: jburns24, name: five31, deferred: true }
+  - { owner: jburns24, name: christmas-party-game, deferred: true }
+
+workerDefaults:
+  harness: { type: claude-code, model: claude-sonnet-5-6 }
+  runner: cloud-linux
+
+scorerDefaults:
+  model: claude-haiku-5-5
+  runner: cloud-linux
+
+# What the core spec does not model. Read by our own tooling, ignored by others.
+x-homelab:
+  autonomy: autonomy.yaml          # which change classes may merge or promote without the owner
+  runtime: ../runtime/claude       # adapter that maps this tree to Claude scheduled tasks
+  budgets: { maxConcurrentWorkers: 2, maxReviewRounds: 3 }
+
+blueprint:
+  worker: foreman
+  start: { to: triage }
+  stages:
+    triage:
+      worker: foreman
+      outputs: Change class (docs, app, platform, incident), affected repositories, and risk level.
+      prompt: { file: stages/triage.md }
+      to:
+        - stage: spec
+          when: "The change touches a schema, a public API, the platform, or more than one repository."
+        - stage: implement
+          when: "The change is well defined and stays inside one application."
+        - stage: handoff
+          when: "The request is a question, or cannot be acted on without more information."
+    spec:
+      worker: planner
+      inputs: Triage result and the originating issue.
+      outputs: Specification with acceptance criteria, test plan, rollout and rollback plan.
+      prompt: { file: stages/spec.md }
+      gates:
+        design_signoff:
+          when: The spec changes a database schema, a platform component, or a security boundary.
+          prompt: Review the spec and approve it or say what should change.
+          outputs: "'approved' to build, or 'revise' with feedback."
+      to:
+        - stage: spec
+          when: "The gate returned 'revise'."
+        - stage: implement
+          when: "The spec is approved, or no gate opened."
+    implement:
+      worker: builder
+      inputs: Triage result, and the spec when there is one.
+      outputs: Pull request URL and the evidence that its checks pass.
+      prompt: { file: stages/implement.md }
+      to: verify
+    verify:
+      worker: verifier
+      inputs: Pull request URL and acceptance criteria.
+      outputs: Pass or fail for each acceptance criterion, with evidence from the k3d environment.
+      prompt: { file: stages/verify.md }
+      to:
+        - stage: implement
+          when: "A criterion failed and fewer than three rounds have run."
+        - stage: review
+          when: "Every criterion passed."
+        - stage: handoff
+          when: "Three rounds ran without a pass."
+    review:
+      worker: reviewer
+      inputs: Pull request, spec and verification evidence.
+      outputs: Findings by severity and a verdict.
+      prompt: { file: stages/review.md }
+      to:
+        - stage: implement
+          when: "There is a blocking finding."
+        - stage: release
+          when: "There is no blocking finding."
+    release:
+      worker: releaser
+      inputs: Merged commit and image digest.
+      outputs: Rollout result, analysis evidence, and the digest now serving.
+      prompt: { file: stages/release.md }
+      gates:
+        promotion:
+          when: autonomy.yaml does not allow this change class to promote on its own.
+          prompt: Approve this digest for production.
+          outputs: "'approved' or 'hold'."
+      to: handoff
+    handoff:
+      worker: foreman
+      prompt: { file: stages/handoff.md }
+      to: end

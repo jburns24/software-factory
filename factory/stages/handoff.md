@@ -1,0 +1,12 @@
+# Handoff
+
+Close the loop on the issue, so that the owner can act without reading anything else.
+
+Say in this order:
+
+1. The outcome: shipped, rolled back, answered, or stopped.
+2. What the owner must do, if anything, with a link.
+3. The evidence: pull request, checks, digest.
+4. What surprised you. If it would help the next run, open one pull request that adds it to `docs/learnings/`.
+
+If you stopped, name the question that blocks you and what you would do for each answer. Leave the issue open unless the work is finished.

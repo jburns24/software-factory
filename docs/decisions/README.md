@@ -1,0 +1,14 @@
+# Decision records
+
+One file per decision, named `NNNN-short-title.md` with the next free number. Copy [the template](template.md).
+
+Records are history. Do not rewrite an accepted one when the decision changes: write a new one, and set the old
+status to `Superseded by NNNN`. Adding what experience later proved right or wrong, with a date, is welcome.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-public-factory-repository.md) | Keep the factory in its own public repository | Accepted |
+| [0002](0002-open-factory-spec.md) | Define the factory with the Open Factory Spec, pinned and checked in CI | Accepted |
+| [0003](0003-cluster-pulls-releases.md) | Let the cluster pull approved releases from Git | Accepted |
+| [0004](0004-stateless-cluster.md) | Keep no state in the cluster | Accepted |
+| [0005](0005-deterministic-gates.md) | Make checks and the owner the gates, and agent review advice | Accepted |

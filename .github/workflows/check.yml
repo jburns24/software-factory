@@ -1,0 +1,49 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The job names are the required checks in .github/rulesets/main.json. A test keeps the two in step.
+jobs:
+  factory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the locked tools
+        run: uv sync --locked
+      - name: Check the factory definition
+        run: uv run tests/factory/check_factory.py factory
+      - name: Test the checks
+        if: ${{ !cancelled() }}
+        run: uv run pytest -q
+      - name: Lint Python
+        if: ${{ !cancelled() }}
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Lint workflows
+        if: ${{ !cancelled() }}
+        run: uv run actionlint && uv run zizmor --offline .github
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Built from source, so that Go's checksum database verifies the pinned version.
+      - name: Scan the whole history for secrets and home network details
+        run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --redact --verbose .

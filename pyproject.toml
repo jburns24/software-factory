@@ -1,0 +1,19 @@
+[project]
+name = "software-factory-checks"
+version = "0"
+description = "Checks for the software factory. Not published."
+requires-python = ">=3.12"
+dependencies = ["jsonschema>=4.23", "pyyaml>=6", "referencing>=0.35"]
+
+[dependency-groups]
+dev = ["actionlint-py", "pytest", "ruff", "zizmor"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+# Tests are found anywhere as test_*.py. Give each file a unique name.
+addopts = "--strict-markers"
+
+[tool.ruff]
+line-length = 110

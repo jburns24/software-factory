@@ -1,0 +1,23 @@
+# The default rules find credentials. The rules below find home network details, which must not
+# be published either. They match by shape, so this file does not reveal what it protects.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "private-ip-address"
+description = "Private network address"
+regex = '''\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2})\b'''
+  [[rules.allowlists]]
+  description = "Default pod and service ranges of every k3s cluster"
+  regexTarget = "match"
+  regexes = ['''^10\.4[23]\.''']
+
+[[rules]]
+id = "mac-address"
+description = "Hardware address"
+regex = '''(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b'''
+
+[[rules]]
+id = "tailnet-name"
+description = "Tailscale network name"
+regex = '''(?i)\b[a-z0-9-]+\.ts\.net\b'''
