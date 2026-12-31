@@ -138,7 +138,7 @@ def images(empty_cluster):
 def factory(empty_cluster, images, tmp_path_factory):
     """The cluster after a rebuild: two applications run v1, and nothing was applied by hand but the bootstrap."""
     factory = Factory(empty_cluster, tmp_path_factory.mktemp("factory"))
-    factory.bootstrap("new-key")
+    factory.bootstrap("new-key", "--replace")  # Production's certificate may be there.
     for name in ("good", "bad"):
         factory.add_app(name, images["v1"])
     factory.promote(factory.merge("Everything that production needs"))

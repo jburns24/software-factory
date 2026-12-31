@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Set up the cluster, or rebuild it from nothing. The steps around it are in docs/runbooks/cluster.md.
 
-It installs what Argo CD cannot install itself: the sealing key, Argo CD, and the folder that Argo CD follows.
+It installs the sealing key with the controller that uses it, Argo CD, and the folder that Argo CD follows.
 Argo CD does the rest, and from then on keeps the cluster equal to Git, itself included.
 Needs kubectl, git and openssl, and nothing outside Python's standard library.
 """
@@ -164,11 +164,17 @@ def install(options) -> None:
         print("Everything is in place. Nothing was written. Add --apply to install.")
         return
     restore_key(options.key, commit)
-    print("Sealing key: in place")
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "commit.tar"
-        run("git", "-C", REPOSITORY, "archive", "-o", archive, commit, "platform/cluster/argo-cd")
+        run("git", "-C", REPOSITORY, "archive", "-o", archive, commit, "platform/cluster")
         run("tar", "-xf", archive, "-C", folder)
+        # Before any application, or its first release could run out of time while its secrets are still sealed.
+        apply("-k", Path(folder) / "platform/cluster/sealed-secrets")
+        kubectl(
+            *("-n", "kube-system", "rollout", "status", "deploy/sealed-secrets-controller"),
+            "--timeout=300s",
+        )
+        print("Sealed Secrets: running, with the key")
         apply("-k", Path(folder) / "platform/cluster/argo-cd")
     for kind in ("applications", "applicationsets", "appprojects"):
         kubectl("wait", "--for=condition=Established", f"crd/{kind}.argoproj.io", "--timeout=60s")

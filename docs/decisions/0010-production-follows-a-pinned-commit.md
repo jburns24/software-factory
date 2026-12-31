@@ -16,7 +16,7 @@ A rebuilt cluster also needs the key that opens the secrets in Git. A copy in th
   commit: controllers, policies, the chart and every application's release. A promotion is a pull request that changes that one line,
   and only the owner merges it.
 - Argo CD runs without its web server and accounts. It manages itself like any other component.
-- A script installs the sealing key, Argo CD and that folder. Argo CD does the rest. CI runs the same script on an empty cluster for
+- A script installs the sealing key with its controller, Argo CD and that folder. Argo CD does the rest. CI runs the same script on an empty cluster for
   every pull request, then edits things by hand and releases a good and a broken version.
 - There is one sealing key. The owner makes it outside the cluster and keeps it in a password manager. The cluster gets a copy.
   The public certificate is in Git, so agents can seal secrets without cluster access.
