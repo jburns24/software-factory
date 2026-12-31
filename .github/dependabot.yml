@@ -19,3 +19,8 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     groups: { site: { patterns: ["*"] } }
+  - package-ecosystem: gomod
+    directory: /tests/harness/tools
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { harness: { patterns: ["*"] } }

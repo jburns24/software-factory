@@ -1,0 +1,143 @@
+{{- range $name, $component := .Values.components }}
+{{- $scope := dict "root" $ "name" $name "component" $component }}
+{{- $platform := $.Values.platform }}
+{{- $replicas := default 2 $component.replicas }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "web-service.labels" $scope | nindent 4 }}
+spec:
+  replicas: {{ $replicas }}
+  revisionHistoryLimit: 2
+  progressDeadlineSeconds: {{ $platform.progressDeadlineSeconds }}
+  # A version that never becomes ready is rolled back too, not only one that answers badly.
+  progressDeadlineAbort: true
+  analysis: { successfulRunHistoryLimit: 3, unsuccessfulRunHistoryLimit: 3 }
+  selector:
+    matchLabels: {{- include "web-service.selector" $scope | nindent 6 }}
+  strategy:
+    {{- if eq $component.strategy "canary" }}
+    canary:
+      stableService: {{ $name }}
+      canaryService: {{ include "web-service.candidate" $scope }}
+      trafficRouting:
+        traefik: { weightedTraefikServiceName: {{ $name }} }
+      steps:
+        # First judged with no visitors at all, then again at each share of them.
+        - setCanaryScale: { weight: {{ first $platform.canaryWeights }} }
+        - analysis: &check
+            templates: [{ templateName: {{ $name }} }]
+        {{- range $index, $weight := $platform.canaryWeights }}
+        - setWeight: {{ $weight }}
+        {{- if eq $index 0 }}
+        # Only after the first weight: at weight 0 this would remove the new version again.
+        - setCanaryScale: { matchTrafficWeight: true }
+        {{- end }}
+        - analysis: *check
+        {{- end }}
+    {{- else }}
+    blueGreen:
+      activeService: {{ $name }}
+      previewService: {{ include "web-service.candidate" $scope }}
+      prePromotionAnalysis:
+        templates: [{ templateName: {{ $name }} }]
+      scaleDownDelaySeconds: {{ $platform.blueGreenKeepSeconds }}
+    {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "web-service.labels" $scope | nindent 8 }}
+        app.kubernetes.io/version: {{ $component.image.version | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        {{- with $component.runAsUser }}
+        runAsUser: {{ . }}
+        {{- end }}
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "web-service.selector" $scope | nindent 14 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ $component.image.repository }}@{{ $component.image.digest }}
+          ports: [{ name: http, containerPort: {{ $component.port }} }]
+          env:
+            {{- range $key, $value := $component.env }}
+            - { name: {{ $key }}, value: {{ $value | quote }} }
+            {{- end }}
+            - { name: OTEL_SERVICE_NAME, value: {{ $.Release.Name }}-{{ $name }} }
+            - { name: K8S_POD_NAME, valueFrom: { fieldRef: { fieldPath: metadata.name } } }
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: >-
+                service.namespace={{ $.Release.Name }},service.version={{ $component.image.version }},service.instance.id=$(K8S_POD_NAME),deployment.environment.name={{ $platform.environment }}
+            {{- if $platform.otlpEndpoint }}
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ $platform.otlpEndpoint | quote }} }
+            {{- else }}
+            - { name: OTEL_SDK_DISABLED, value: "true" }
+            {{- end }}
+          {{- with $component.secrets }}
+          envFrom:
+            {{- range . }}
+            - secretRef: { name: {{ . }} }
+            {{- end }}
+          {{- end }}
+          startupProbe:
+            httpGet: { path: {{ $component.health.live | quote }}, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: {{ default $component.health.live $component.health.ready | quote }}, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: {{ $component.health.live | quote }}, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          lifecycle:
+            # Traefik needs a moment to stop sending requests here.
+            preStop: { sleep: { seconds: 5 } }
+          resources:
+            requests:
+              cpu: {{ dig "resources" "cpu" "50m" $component }}
+              memory: {{ dig "resources" "memory" "128Mi" $component }}
+            limits:
+              memory: {{ dig "resources" "memory" "128Mi" $component }}
+              ephemeral-storage: 256Mi
+          securityContext: {{- include "web-service.containerSecurity" $ | nindent 12 }}
+          {{- with $component.writablePaths }}
+          volumeMounts:
+            {{- range $index, $path := . }}
+            - { name: scratch-{{ $index }}, mountPath: {{ $path }} }
+            {{- end }}
+          {{- end }}
+      {{- with $component.writablePaths }}
+      volumes:
+        {{- range $index, $path := . }}
+        - { name: scratch-{{ $index }}, emptyDir: { sizeLimit: 64Mi } }
+        {{- end }}
+      {{- end }}
+{{- if gt (int $replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "web-service.labels" $scope | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {{- include "web-service.selector" $scope | nindent 6 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,18 @@
+# An application's own values.yaml sets components. See README.md and values.schema.json.
+components: {}
+
+# What the platform decides. An application must not set these: they differ only between environments.
+platform:
+  environment: production
+  # Where to send OpenTelemetry data. Empty turns the SDK off.
+  otlpEndpoint: ""
+  # Share of visitors that a canary gets at each step. Each step runs the release check before the next.
+  canaryWeights: [20, 50]
+  # How long the previous version of a blue-green component keeps running after the switch.
+  blueGreenKeepSeconds: 300
+  # A release that makes no progress for this long is rolled back.
+  progressDeadlineSeconds: 300
+  releaseCheck:
+    image: grafana/k6:1.8.3@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08
+    seconds: 60
+    requestsPerSecond: 10

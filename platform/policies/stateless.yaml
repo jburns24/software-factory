@@ -1,0 +1,24 @@
+# The cluster keeps no state (docs/decisions/0004). This applies to every namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: stateless
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: ["*"], operations: [CREATE], resources: [persistentvolumeclaims] }
+      - { apiGroups: [apps], apiVersions: ["*"], operations: [CREATE], resources: [statefulsets] }
+  validations:
+    - expression: >-
+        object.kind == 'StatefulSet' &&
+        (!has(object.spec.volumeClaimTemplates) || size(object.spec.volumeClaimTemplates) == 0)
+      message: The cluster offers no persistent storage. Keep state in a cloud service.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: stateless
+spec:
+  policyName: stateless
+  validationActions: [Deny]

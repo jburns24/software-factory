@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: release-check
+  namespace: {{ .Release.Namespace }}
+data:
+  release-check.js: {{ .Files.Get "files/release-check.js" | quote }}
+{{- range $name, $component := .Values.components }}
+{{- $scope := dict "root" $ "name" $name "component" $component }}
+{{- $check := default dict $component.releaseCheck }}
+{{- $run := $.Values.platform.releaseCheck }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "web-service.labels" $scope | nindent 4 }}
+spec:
+  metrics:
+    - name: release-check
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            activeDeadlineSeconds: {{ add $run.seconds 180 }}
+            template:
+              metadata:
+                labels: { app.kubernetes.io/name: release-check }
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 12345
+                  seccompProfile: { type: RuntimeDefault }
+                containers:
+                  - name: k6
+                    image: {{ $run.image }}
+                    args: [run, --no-usage-report, --quiet, /scripts/release-check.js]
+                    env:
+                      - { name: TARGET, value: "http://{{ include "web-service.candidate" $scope }}" }
+                      - { name: PATHS, value: {{ default (list "/") $check.paths | toJson | quote }} }
+                      - { name: MAX_ERROR_PERCENT, value: {{ dig "maxErrorPercent" 1 $check | quote }} }
+                      - { name: P95_MILLISECONDS, value: {{ dig "p95Milliseconds" 500 $check | quote }} }
+                      - { name: SECONDS, value: {{ $run.seconds | quote }} }
+                      - { name: REQUESTS_PER_SECOND, value: {{ $run.requestsPerSecond | quote }} }
+                      - { name: HOME, value: /tmp }
+                    resources:
+                      requests: { cpu: 50m, memory: 128Mi }
+                      limits: { memory: 256Mi }
+                    securityContext: {{- include "web-service.containerSecurity" $ | nindent 22 }}
+                    volumeMounts:
+                      - { name: scripts, mountPath: /scripts }
+                      - { name: tmp, mountPath: /tmp }
+                volumes:
+                  - { name: scripts, configMap: { name: release-check } }
+                  - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+{{- end }}

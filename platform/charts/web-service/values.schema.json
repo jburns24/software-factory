@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The contract between an application and the platform",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["components"],
+  "properties": {
+    "global": {},
+    "components": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$", "not": { "pattern": "-(canary|preview)$" } },
+      "additionalProperties": { "$ref": "#/$defs/component" }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": { "enum": ["production", "test"] },
+        "otlpEndpoint": { "type": "string" },
+        "canaryWeights": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "integer", "minimum": 1, "maximum": 99 }
+        },
+        "blueGreenKeepSeconds": { "type": "integer", "minimum": 30 },
+        "progressDeadlineSeconds": { "type": "integer", "minimum": 30 },
+        "releaseCheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "image": { "type": "string", "pattern": "@sha256:[0-9a-f]{64}$" },
+            "seconds": { "type": "integer", "minimum": 5 },
+            "requestsPerSecond": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": { "type": "string", "pattern": "^/[A-Za-z0-9._~/?=&%-]*$" },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "port", "health", "strategy"],
+      "properties": {
+        "image": {
+          "description": "Set in release.yaml, by promotion only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "digest", "version"],
+          "properties": {
+            "repository": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.:/_-]*$" },
+            "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            "version": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$" }
+          }
+        },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "health": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["live"],
+          "properties": {
+            "live": { "$ref": "#/$defs/path", "description": "Is the process healthy? Must not test a database." },
+            "ready": { "$ref": "#/$defs/path", "description": "Can it serve? Defaults to live." }
+          }
+        },
+        "strategy": {
+          "enum": ["canary", "blueGreen"],
+          "description": "canary: visitors move over in steps. blueGreen: all at once, for versions that cannot share visitors."
+        },
+        "replicas": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "route": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["host"],
+          "properties": {
+            "host": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])$" },
+            "paths": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "pattern": "^/[A-Za-z0-9._~/-]*$" }
+            }
+          }
+        },
+        "releaseCheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What a new version must do before it gets visitors.",
+          "properties": {
+            "paths": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/path" } },
+            "maxErrorPercent": { "type": "number", "minimum": 0, "maximum": 100 },
+            "p95Milliseconds": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "secrets": {
+          "type": "array",
+          "description": "Names of Secrets whose keys become environment variables.",
+          "items": { "type": "string" }
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "cpu": { "type": "string" }, "memory": { "type": "string" } }
+        },
+        "writablePaths": {
+          "type": "array",
+          "description": "Scratch folders, 64 MiB each. Everything else is read-only.",
+          "items": { "type": "string", "pattern": "^/." }
+        },
+        "runAsUser": { "type": "integer", "minimum": 1, "description": "Needed if the image names its user." }
+      },
+      "if": { "properties": { "strategy": { "const": "canary" } } },
+      "then": { "required": ["route"] }
+    }
+  }
+}

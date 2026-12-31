@@ -1,0 +1,54 @@
+# Rules for the namespaces that the web-service chart creates. Pod Security "restricted" covers the rest.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: app-workloads
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { software-factory/golden-path: "true" }
+    resourceRules:
+      - { apiGroups: [""], apiVersions: ["*"], operations: [CREATE], resources: [pods] }
+      - { apiGroups: [argoproj.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [rollouts] }
+  variables:
+    - name: pod
+      expression: "object.kind == 'Pod' ? object.spec : object.spec.template.spec"
+    - name: containers
+      expression: "variables.pod.containers + (has(variables.pod.initContainers) ? variables.pod.initContainers : [])"
+  validations:
+    - expression: "variables.containers.all(c, c.image.matches('@sha256:[0-9a-f]{64}$'))"
+      message: Name images by digest, so that what was tested is what runs.
+    - expression: "variables.containers.all(c, has(c.resources) && has(c.resources.limits) && 'memory' in c.resources.limits)"
+      message: Give every container a memory limit. Two small nodes share everything.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: app-workloads
+spec:
+  policyName: app-workloads
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: app-services
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { software-factory/golden-path: "true" }
+    resourceRules:
+      - { apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [services] }
+  validations:
+    - expression: "object.spec.type == 'ClusterIP'"
+      message: Publish an application with a route, not with a node port or a load balancer.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: app-services
+spec:
+  policyName: app-services
+  validationActions: [Deny]

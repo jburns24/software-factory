@@ -1,0 +1,17 @@
+{{- range $name, $component := .Values.components }}
+{{- $scope := dict "root" $ "name" $name "component" $component }}
+{{- range $service := list $name (include "web-service.candidate" $scope) }}
+---
+# Argo Rollouts narrows the selector to one version.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $service }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "web-service.labels" $scope | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "web-service.selector" $scope | nindent 4 }}
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- end }}
+{{- end }}
