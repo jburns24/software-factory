@@ -1,0 +1,36 @@
+---
+title: Architecture
+description: Who may change what, and why everything passes through Git.
+---
+
+import Architecture from '../../components/Architecture.astro';
+
+Everything that changes production is meant to pass through Git. A change is then reviewed, recorded and reversible,
+whether a person or an agent wrote it.
+
+<Architecture />
+
+## Four rules shape the rest
+
+**Agents cannot reach production.** Cloud agents change Git and nothing else. One workstation holds the cluster's
+credentials, and it only sets up and repairs the cluster, with the owner's approval for each write.
+
+**The cluster pulls.** _Planned._ Argo CD in the cluster will fetch each approved release from Git. No outside system then
+needs a way in, and a manual change to the cluster is undone by itself.
+[Decision 0003](/software-factory/decisions/0003-cluster-pulls-releases/) has the reasons.
+
+**The cluster stores nothing.** Data lives in cloud services, so any node can be rebuilt from Git. We learned this
+[by losing a node](/software-factory/learnings/2026-12-29-storage-was-one-machine/).
+
+**What watches or explains the cluster runs outside it.** This site is on GitHub Pages. Monitoring is _planned_ in a hosted
+service with a free plan. Both should still work when the cluster does not.
+
+## One folder, one reason to change
+
+The repository separates who does the work (`factory/`), what applications stand on (`platform/`) and how each application
+is deployed (`delivery/`). `delivery/` uses `platform/`, and neither knows about `factory/`. You could replace every agent
+and still deploy, or replace the cluster and keep the agents. [What exists today](/software-factory/status/) lists each
+folder.
+
+The agents are described in a [vendor-neutral format](/software-factory/decisions/0002-open-factory-spec/). Running them on
+a particular product is the job of a separate adapter in `runtime/`, which is _planned_.

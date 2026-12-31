@@ -12,3 +12,4 @@ status to `Superseded by NNNN`. Adding what experience later proved right or wro
 | [0003](0003-cluster-pulls-releases.md) | Let the cluster pull approved releases from Git | Accepted |
 | [0004](0004-stateless-cluster.md) | Keep no state in the cluster | Accepted |
 | [0005](0005-deterministic-gates.md) | Make checks and the owner the gates, and agent review advice | Accepted |
+| [0007](0007-github-pages.md) | Publish the teaching site from this repository to GitHub Pages | Accepted |

@@ -12,3 +12,4 @@ This repository is public. Never commit secrets, home network details, device na
 - Name tests `test_*.py`, with a unique file name, next to what they test or in `tests/`. CI finds them anywhere.
 - Never loosen a check to get a pull request through.
 - A new job in `.github/workflows/check.yml` is a required check: add it to `.github/rulesets/main.json` too.
+- When something surprises you, add a file to `docs/learnings/`. When you build something planned, update its status in the `README.md` table. The teaching site is generated from both.
