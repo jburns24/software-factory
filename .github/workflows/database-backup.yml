@@ -1,0 +1,86 @@
+name: database backup
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 1:17 or 2:17 in the morning, Pacific
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+
+# This repository is public, so these logs are too. backup.py prints no data and no addresses. Never upload its files as
+# an artifact, and never add a pull request trigger here: the passwords must stay out of reach of unmerged code.
+jobs:
+  apps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: apps
+        run: |
+          apps="$(python3 platform/backups/backup.py apps)"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+
+  backup:
+    needs: apps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: backups # holds the secrets, and serves only the main branch
+      deployment: false
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.apps.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y age
+      - name: Back up, then prove that it restores
+        env:
+          APP: ${{ matrix.app }}
+          # An app named my-app reads the secret MY_APP_DB_URL.
+          RECIPES_DB_URL: ${{ matrix.app == 'recipes' && secrets.RECIPES_DB_URL || '' }}
+          MONTHLY_BUDGET_DB_URL: ${{ matrix.app == 'monthly-budget' && secrets.MONTHLY_BUDGET_DB_URL || '' }}
+          BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+          BACKUP_S3_KEY_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+          BACKUP_S3_KEY: ${{ secrets.BACKUP_S3_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+        run: python3 platform/backups/backup.py run "$APP"
+
+  report:
+    needs: [apps, backup]
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an incident, or add to the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Database backup failed"
+          body="The nightly backup or its restore drill failed: $RUN
+
+          What to do: docs/runbooks/restore-a-database.md, under \"When the nightly backup fails\"."
+          gh label create incident --color B60205 --description "Something in production needs attention" --force
+          open="$(gh issue list --label incident --state open --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --label incident --title "$title" --body "$body"
+          fi

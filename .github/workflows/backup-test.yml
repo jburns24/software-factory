@@ -1,0 +1,28 @@
+name: backup test
+
+on:
+  pull_request:
+    paths: ["platform/backups/**", "delivery/apps/*/backup.toml", ".github/workflows/backup-test.yml", "uv.lock"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the tools
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y age && uv sync --locked --group backups
+      - name: Back up and restore a throwaway Supabase database
+        env:
+          BACKUP_INTEGRATION: "1"
+        run: uv run --group backups pytest -q platform/backups
