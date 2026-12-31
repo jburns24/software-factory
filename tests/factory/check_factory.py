@@ -18,6 +18,7 @@ import os
 import re
 import sys
 from collections import Counter
+from collections.abc import Hashable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,6 +44,16 @@ RESOURCES = {
 OTHER_FILES = re.compile(r"stages/[^/]+\.md|skills/.+|workers/[^/]+/skills/.+|autonomy\.yaml")
 
 CRON_RANGES = [("minute", 0, 59), ("hour", 0, 23), ("day", 1, 31), ("month", 1, 12), ("weekday", 0, 7)]
+CRON_NAMES = {
+    "month": dict(
+        zip(
+            ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"],
+            range(1, 13),
+            strict=True,
+        )
+    ),
+    "weekday": dict(zip(["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], range(7), strict=True)),
+}
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
@@ -53,6 +64,8 @@ def _unique_mapping(loader, node, deep=False):
     seen = set()
     for key_node, _ in node.value:
         key = loader.construct_object(key_node, deep=True)
+        if not isinstance(key, Hashable):
+            raise yaml.constructor.ConstructorError(None, None, "a key must be a scalar", key_node.start_mark)
         if key in seen:
             raise yaml.constructor.ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
         seen.add(key)
@@ -135,6 +148,8 @@ def load(root: Path) -> Factory:
             leaf = _leaf_errors(err)
             where = ".".join(str(p) for p in leaf.absolute_path)
             factory.error(rel, f"{where}: {leaf.message}" if where else leaf.message)
+        if not isinstance(data.get("x-homelab", {}), dict):
+            factory.error(rel, "x-homelab: must be a mapping")
         name = match.groupdict().get("name", kind)
         if kind == "benchmark-task":
             name = f"{match['suite']}/{name}"
@@ -142,6 +157,12 @@ def load(root: Path) -> Factory:
     if not factory.files["factory"] and not factory.errors:
         factory.error("factory.yaml", "missing")
     return factory
+
+
+def check_no_shared_components(f: Factory) -> None:
+    for file in (file for kind in f.files.values() for file in kind.values()):
+        if "extends" in file.data:
+            f.error(file.path, "'extends' is not supported by this checker yet")
 
 
 def check_references(f: Factory) -> None:
@@ -154,12 +175,6 @@ def check_references(f: Factory) -> None:
     def exists(path, what, name, known):
         if name is not None and name not in known:
             f.error(path, f"{what} {name!r} does not exist")
-
-    # Shared components
-    everything = [file for kind in f.files.values() for file in kind.values()]
-    for file in everything:
-        if "extends" in file.data:
-            f.error(file.path, "'extends' is not supported by this checker yet")
 
     # Factory
     forges = config.get("codeForges", [])
@@ -289,15 +304,19 @@ def cron_problem(cron: str) -> str | None:
     if cron.strip().startswith("@"):
         return None
     for value, (label, low, high) in zip(cron.split(), CRON_RANGES, strict=True):
+        names = CRON_NAMES.get(label, {})
         for part in value.split(","):
-            match = re.fullmatch(r"(?:\*|(\w+)(?:-(\w+))?)(?:/(\d+))?", part)
-            if not match or match[3] == "0":
+            match = re.fullmatch(r"(?:\*|([0-9A-Za-z]+)(?:-([0-9A-Za-z]+))?)(?:/([0-9]+))?", part)
+            if not match or (match[3] and int(match[3]) == 0):
                 return f"{part!r} is not a valid {label}"
-            for bound in match.group(1, 2):
-                if bound is None or (label in ("month", "weekday") and re.fullmatch("[A-Za-z]{3}", bound)):
-                    continue
-                if not bound.isdigit() or not low <= int(bound) <= high:
+            bounds = []
+            for bound in filter(None, match.group(1, 2)):
+                number = int(bound) if bound.isdigit() else names.get(bound.upper())
+                if number is None or not low <= number <= high:
                     return f"{label} {bound!r} is outside {low}-{high}"
+                bounds.append(number)
+            if bounds != sorted(bounds):
+                return f"{label} range {part!r} runs backwards"
     return None
 
 
@@ -415,7 +434,9 @@ def check_house_rules(f: Factory) -> None:
 
 def check(root: Path) -> list[tuple[str, str]]:
     factory = load(root)
-    # The later layers rely on the shapes that the first one guarantees.
+    # The later layers rely on the shapes that the first one guarantees, and on nothing being inherited.
+    if not factory.errors:
+        check_no_shared_components(factory)
     if not factory.errors:
         check_references(factory)
         check_house_rules(factory)
