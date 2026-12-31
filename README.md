@@ -75,3 +75,8 @@ repo=repos/jburns24/software-factory
 id=$(gh api $repo/rulesets --jq '.[] | select(.name == "main") | .id')
 gh api -X PUT $repo/rulesets/$id --input .github/rulesets/main.json
 ```
+
+## License
+
+[MIT](LICENSE). Copy it, change it and build your own factory with it. The Open Factory Spec schemas in `tests/factory/`
+are Warp's, under [their own MIT license](tests/factory/open-factory-spec-v0.2.0/LICENSE).
