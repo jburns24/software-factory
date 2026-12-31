@@ -163,27 +163,28 @@ processors:
   # --- secrets ---
 
   # The last step before anything leaves. A safety net: an application should not log a secret in the first place.
+  # After "cookie:" the rest of the line goes, because a cookie may hold quotes and semicolons. It can take something useful along.
   transform/redact:
     error_mode: ignore
     log_statements:
-      - replace_pattern(log.body, "(?i)(cookie\"?\\s*[:=]\\s*\"?)[^\"\\r\\n]+", "$${1}***") where IsString(log.body)
+      - replace_pattern(log.body, "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***") where IsString(log.body)
       - replace_pattern(log.body, "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***") where IsString(log.body)
       - replace_pattern(log.body, "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***") where IsString(log.body)
       - replace_pattern(log.body, "://[^/\\s:@]*:[^/\\s@]+@", "://***@") where IsString(log.body)
     trace_statements:
       - statements:
           - delete_matching_keys(span.attributes, "(?i)^http\\.(request|response)\\.header\\.(authorization|cookie|set-cookie|x-api-key)$")
-          - replace_all_patterns(span.attributes, "value", "(?i)(cookie\"?\\s*[:=]\\s*\"?)[^\"\\r\\n]+", "$${1}***")
+          - replace_all_patterns(span.attributes, "value", "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***")
           - replace_all_patterns(span.attributes, "value", "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***")
           - replace_all_patterns(span.attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
           - replace_all_patterns(span.attributes, "value", "://[^/\\s:@]*:[^/\\s@]+@", "://***@")
-          - replace_pattern(span.status.message, "(?i)(cookie\"?\\s*[:=]\\s*\"?)[^\"\\r\\n]+", "$${1}***")
+          - replace_pattern(span.status.message, "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***")
           - replace_pattern(span.status.message, "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***")
           - replace_pattern(span.status.message, "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
           - replace_pattern(span.status.message, "://[^/\\s:@]*:[^/\\s@]+@", "://***@")
       # Errors arrive as events, with their message.
       - statements:
-          - replace_all_patterns(spanevent.attributes, "value", "(?i)(cookie\"?\\s*[:=]\\s*\"?)[^\"\\r\\n]+", "$${1}***")
+          - replace_all_patterns(spanevent.attributes, "value", "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***")
           - replace_all_patterns(spanevent.attributes, "value", "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***")
           - replace_all_patterns(spanevent.attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
           - replace_all_patterns(spanevent.attributes, "value", "://[^/\\s:@]*:[^/\\s@]+@", "://***@")

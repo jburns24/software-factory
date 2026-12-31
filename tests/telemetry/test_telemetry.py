@@ -35,7 +35,7 @@ LINES = [
     "a line that says nothing about itself",
     "INFO login with password=hunter2 and Authorization: Bearer abc.def",
     "INFO connecting to postgres://admin:hunter2@db.example.com/app",
-    "INFO request with Cookie: theme=dark; session=hunter2; other=hunter2",
+    'INFO request with Cookie: theme=dark; session="hunter2"; other=hunter2',
     *["INFO the same again"] * 500,
 ]
 
@@ -327,7 +327,7 @@ def test_no_secret_leaves_the_cluster(world):
     assert "login with password=***" in sent
     assert "postgres://***@db.example.com" in sent
     assert "token=***&page=2" in sent
-    assert "Cookie: ***" in sent
+    assert "Cookie:***" in sent
     assert "no route to postgres://***@db" in sent
     assert "refused: password=***" in sent
     for secret in ("hunter2", "abc.def", "http.request.header.cookie"):
