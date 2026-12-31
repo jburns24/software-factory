@@ -58,6 +58,25 @@ jobs:
           BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
         run: python3 platform/backups/backup.py run "$APP"
 
+  # Grafana raises an alert when these stop, which also covers a night on which nothing started.
+  heartbeat:
+    needs: backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: monitoring
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report that every app has a verified backup
+        env:
+          OTLP_ENDPOINT: ${{ vars.OTLP_ENDPOINT }}
+          OTLP_USER: ${{ vars.OTLP_USER }}
+          OTLP_TOKEN: ${{ secrets.OTLP_TOKEN }}
+        run: python3 platform/monitoring/heartbeat.py database-backup
+
   report:
     needs: [apps, backup]
     if: ${{ failure() }}

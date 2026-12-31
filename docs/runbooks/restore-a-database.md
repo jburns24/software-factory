@@ -78,8 +78,9 @@ The workflow opens an issue labelled `incident`. The log names the step that fai
 | `server version mismatch` | Supabase moved to a newer Postgres. Raise `postgres_image` in `policy.toml` |
 | `not locked` | The bucket was created without Object Lock |
 
-GitHub stops scheduled workflows after 60 days without a commit in a public repository, and then nothing fails, because
-nothing runs. Until the outside monitoring watches for a missing backup, check the Actions tab after a quiet spell.
+A night on which nothing ran opens no such issue, because nothing failed. The
+[outside monitoring](monitoring.md#watch-a-scheduled-workflow) covers that: it raises an alert when the last verified backup is
+more than 30 hours old.
 
 ## Add an app
 

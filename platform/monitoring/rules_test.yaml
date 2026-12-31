@@ -1,0 +1,128 @@
+# Run by test_monitoring.py with promtool. Probes run every 5 minutes, and Grafana repeats each result in between.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: a full outage pages within 15 minutes, and the alert ends within 15 minutes of recovery
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio"}', values: "1x120 0x59 1x120" }
+      - { series: 'probe_success{job="recipes", probe="Oregon"}', values: "1x120 0x59 1x120" }
+      - { series: 'probe_success{job="five31", probe="Ohio"}', values: "1x300" }
+    alert_rule_test:
+      - { eval_time: 125m, alertname: AppDown, exp_alerts: [] }
+      - eval_time: 135m
+        alertname: AppDown
+        exp_alerts:
+          - exp_labels: { job: recipes, severity: page }
+            exp_annotations:
+              summary: recipes is down
+              description: Probes from every location are failing.
+              runbook: docs/runbooks/respond-to-an-alert.md#an-app-is-down
+      - { eval_time: 196m, alertname: AppDown, exp_alerts: [] }
+
+  - name: one failed round of probes does not page
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio"}', values: "1x60 0x4 1x60" }
+      - { series: 'probe_success{job="recipes", probe="Oregon"}', values: "1x60 0x4 1x60" }
+    alert_rule_test:
+      - { eval_time: 62m, alertname: AppDown, exp_alerts: [] }
+      - { eval_time: 66m, alertname: AppDown, exp_alerts: [] }
+      - { eval_time: 70m, alertname: AppDown, exp_alerts: [] }
+
+  - name: trouble near one location does not page
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio"}', values: "1x180" }
+      - { series: 'probe_success{job="recipes", probe="Oregon"}', values: "0x180" }
+    alert_rule_test:
+      - { eval_time: 170m, alertname: AppDown, exp_alerts: [] }
+
+  - name: a location that went silent while all was well does not hide an outage
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio"}', values: "1x120 _x60" }
+      - { series: 'probe_success{job="recipes", probe="Oregon"}', values: "1x120 0x60" }
+    alert_rule_test:
+      - eval_time: 135m
+        alertname: AppDown
+        exp_alerts:
+          - exp_labels: { job: recipes, severity: page }
+            exp_annotations:
+              summary: recipes is down
+              description: Probes from every location are failing.
+              runbook: docs/runbooks/respond-to-an-alert.md#an-app-is-down
+
+  # Grafana starts a new series, with a new config_version, whenever a check is changed.
+  - name: one failed round right after a check was changed does not page
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio", config_version="1"}', values: "1x300 _x60" }
+      - { series: 'probe_success{job="recipes", probe="Oregon", config_version="1"}', values: "1x300 _x60" }
+      - { series: 'probe_success{job="recipes", probe="Ohio", config_version="2"}', values: "_x300 0x4 1x55" }
+      - { series: 'probe_success{job="recipes", probe="Oregon", config_version="2"}', values: "_x300 0x4 1x55" }
+    alert_rule_test:
+      - { eval_time: 304m, alertname: AppDown, exp_alerts: [] }
+      - { eval_time: 308m, alertname: AppDown, exp_alerts: [] }
+      - { eval_time: 325m, alertname: AppUnreliable, exp_alerts: [] }
+
+  - name: five bad minutes in every hour never page, but do open a ticket
+    interval: 5m
+    input_series:
+      - series: 'probe_success{job="monthly-budget", probe="Ohio"}'
+        values: "0 1x10 0 1x10 0 1x10 0 1x10 0 1x10 0 1x10 0 1x10 0 1x10 0 1x10 0 1x10 0 1x10 0 1x10"
+    alert_rule_test:
+      - { eval_time: 10h, alertname: AppDown, exp_alerts: [] }
+      - eval_time: 10h
+        alertname: AppUnreliable
+        exp_alerts:
+          - exp_labels: { job: monthly-budget, severity: ticket }
+            exp_annotations:
+              summary: monthly-budget keeps failing
+              description: At this rate it misses its 14-day objective.
+              runbook: docs/runbooks/respond-to-an-alert.md#an-app-keeps-failing
+
+  - name: an app that is no longer probed is noticed, and a finished drill is not
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio"}', values: "1x60 _x120" }
+      - { series: 'probe_success{job="alert-drill", probe="Ohio"}', values: "0x60 _x120" }
+      - { series: 'probe_success{job="five31", probe="Ohio"}', values: "1x180" }
+    alert_rule_test:
+      - { eval_time: 60m, alertname: ProbeSilent, exp_alerts: [] }
+      - eval_time: 120m
+        alertname: ProbeSilent
+        exp_alerts:
+          - exp_labels: { job: recipes, severity: ticket }
+            exp_annotations:
+              summary: recipes is no longer being probed
+              description: Nobody would notice an outage. The free probe quota may be used up.
+              runbook: docs/runbooks/respond-to-an-alert.md#probes-went-silent
+      # The drill's own alert ends too.
+      - { eval_time: 120m, alertname: AppDown, exp_alerts: [] }
+
+  - name: a backup that stops running is noticed after 30 hours
+    interval: 10m
+    input_series:
+      # One report, at 10 minutes after the start, then nothing.
+      - { series: 'factory_job_success_timestamp_seconds{workflow="database-backup"}', values: "_ 600 _x300" }
+      - { series: 'factory_job_success_timestamp_seconds{workflow="incident-sync"}', values: "0+600x300" }
+    alert_rule_test:
+      - { eval_time: 29h, alertname: DatabaseBackupMissing, exp_alerts: [] }
+      - eval_time: 31h
+        alertname: DatabaseBackupMissing
+        exp_alerts: &no_backup
+          - exp_labels: { severity: page, workflow: database-backup }
+            exp_annotations:
+              summary: No verified database backup for more than 30 hours
+              description: The nightly backup failed, or never started.
+              runbook: docs/runbooks/respond-to-an-alert.md#a-scheduled-job-is-missing
+      - { eval_time: 31h, alertname: IncidentSyncMissing, exp_alerts: [] }
+
+  - name: a backup that has never run is noticed too
+    interval: 10m
+    input_series:
+      - { series: 'factory_job_success_timestamp_seconds{workflow="incident-sync"}', values: "0+600x10" }
+    alert_rule_test:
+      - { eval_time: 1h, alertname: DatabaseBackupMissing, exp_alerts: *no_backup }

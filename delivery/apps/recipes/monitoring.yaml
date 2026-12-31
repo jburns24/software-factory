@@ -1,0 +1,3 @@
+# Read by platform/monitoring. The app counts as up when every path answers 200.
+url: https://recipes.theshire.club
+paths: [/, /api/health]

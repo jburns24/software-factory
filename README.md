@@ -13,10 +13,10 @@ Each top-level folder has one reason to change. `delivery` uses `platform`, and 
 | --- | --- | --- |
 | [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Defined, not running |
 | [`runtime/`](runtime/claude/README.md) | Adapters that run the definition on an agent vendor | Planned |
-| [`platform/`](platform) | What every application stands on: cluster, cloud settings, charts, policies | [Database backups](docs/runbooks/restore-a-database.md) built, waiting for credentials. The rest is planned |
-| [`delivery/apps/`](delivery/apps) | One folder per application: how it is deployed, and which digest | Backup settings for two apps. Deployment is planned |
+| [`platform/`](platform) | What every application stands on: cluster, cloud settings, charts, policies | [Database backups](docs/runbooks/restore-a-database.md) and [outside monitoring](docs/runbooks/monitoring.md) built, waiting for credentials. The rest is planned |
+| [`delivery/apps/`](delivery/apps) | One folder per application: how it is deployed, and which digest | Backup and monitoring settings. Deployment is planned |
 | [`tests/`](tests) | Checks on everything above | Factory checks |
-| [`docs/`](docs) | [Decisions](docs/decisions/README.md), [learnings](docs/learnings/README.md) and [runbooks](docs/runbooks/restore-a-database.md), and later incidents | Decisions, learnings and one runbook |
+| [`docs/`](docs) | [Decisions](docs/decisions/README.md), [learnings](docs/learnings/README.md) and [runbooks](docs/runbooks), and later incidents | Decisions, learnings and runbooks |
 | [`site/`](site) | The [teaching site](https://jburns24.github.io/software-factory/), built from `docs/`, `factory/` and this table | Published from `main` |
 
 ## Change the factory
