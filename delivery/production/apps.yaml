@@ -1,0 +1,45 @@
+# One Application per folder in delivery/apps that has a release.yaml. The folder's name is the application's name
+# and its namespace. Removing release.yaml removes the application from the cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: apps
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: set
+        revision: set
+        files: [{ path: delivery/apps/*/release.yaml }]
+  template:
+    metadata:
+      name: "{{ .path.basename }}"
+    spec:
+      project: apps
+      sources:
+        - repoURL: set
+          targetRevision: set
+          path: platform/charts/web-service
+          helm:
+            valueFiles:
+              - "/{{ .path.path }}/values.yaml"
+              - "/{{ .path.path }}/release.yaml"
+        - repoURL: set
+          targetRevision: set
+          path: "{{ .path.path }}"
+          directory: { include: secrets.yaml } # Sealed. Optional.
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ .path.basename }}"
+      # Argo Rollouts moves these weights during a release. Without this, self-healing puts a canary back to 0%.
+      ignoreDifferences:
+        - group: traefik.io
+          kind: TraefikService
+          jsonPointers: [/spec/weighted/services]
+      syncPolicy:
+        automated: { selfHeal: true, prune: true }
+        # Never add ServerSideApply=true: it removes the version that Argo Rollouts puts in a Service's selector,
+        # and an unchecked version goes live. See docs/learnings/2026-12-31-test-the-release-as-a-visitor.md.
+        syncOptions: [RespectIgnoreDifferences=true]
+        retry: { limit: 10, refresh: true, backoff: { duration: 10s, factor: 2, maxDuration: 5m } }

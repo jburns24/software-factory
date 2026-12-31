@@ -1,0 +1,32 @@
+# What production runs. Argo CD follows this folder on main, and everything else at the commit in release.yaml.
+# So a merge changes production only if it changes this folder, and only the owner merges those.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - release.yaml
+  - projects.yaml
+  - root.yaml
+  - platform.yaml
+  - apps.yaml
+replacements:
+  - source: { kind: ConfigMap, name: production, fieldPath: data.commit }
+    targets:
+      - select: { kind: ApplicationSet }
+        fieldPaths: [spec.generators.0.git.revision]
+      - select: { kind: ApplicationSet, name: platform }
+        fieldPaths: [spec.template.spec.source.targetRevision]
+      - select: { kind: ApplicationSet, name: apps }
+        fieldPaths: ["spec.template.spec.sources.*.targetRevision"]
+  - source: { kind: ConfigMap, name: production, fieldPath: data.repository }
+    targets:
+      - select: { kind: AppProject, name: platform|apps }
+        fieldPaths: [spec.sourceRepos.0]
+      - select: { kind: Application }
+        fieldPaths: [spec.source.repoURL]
+      - select: { kind: ApplicationSet }
+        fieldPaths: [spec.generators.0.git.repoURL]
+      - select: { kind: ApplicationSet, name: platform }
+        fieldPaths: [spec.template.spec.source.repoURL]
+      - select: { kind: ApplicationSet, name: apps }
+        fieldPaths: ["spec.template.spec.sources.*.repoURL"]

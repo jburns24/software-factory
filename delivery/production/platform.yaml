@@ -1,0 +1,37 @@
+# One Application per folder in platform/cluster, and one for the policies. To add a component, add a folder.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: set
+        revision: set
+        directories:
+          - path: platform/cluster/*
+          - { path: platform/cluster/k3s, exclude: true } # A version number, not manifests.
+          - path: platform/policies
+  # Removing a folder leaves what it installed. Resource definitions take everything of their kind with them,
+  # so a person removes those.
+  syncPolicy: { preserveResourcesOnDeletion: true }
+  template:
+    metadata:
+      name: "platform-{{ .path.basename }}"
+      annotations:
+        argocd.argoproj.io/compare-options: ServerSideDiff=true
+    spec:
+      project: platform
+      source:
+        repoURL: set
+        targetRevision: set
+        path: "{{ .path.path }}"
+      destination:
+        server: https://kubernetes.default.svc
+      syncPolicy:
+        automated: { selfHeal: true, prune: true }
+        # Some resource definitions are too large for a client-side apply.
+        syncOptions: [ServerSideApply=true]
+        retry: { limit: 10, refresh: true, backoff: { duration: 10s, factor: 2, maxDuration: 5m } }

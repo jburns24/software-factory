@@ -22,4 +22,4 @@ The workstation only bootstraps, repairs and rebuilds the cluster, and each writ
 - Git is the record of what should run, and a revert is a rollback.
 - A write to `main` can reach production, so the rules on `main` matter as much as cluster access.
 - Only one worker may use the runner that has cluster access. `check_factory.py` enforces that.
-- Not built yet.
+- 2026-12-31: built and tested, see [0010](0010-production-follows-a-pinned-commit.md). Not yet in production.

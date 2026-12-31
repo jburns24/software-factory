@@ -1,0 +1,55 @@
+# Argo CD v3.6.7, the "core" install: no web server, no accounts, nothing to reach from outside.
+# install.yaml is manifests/core-install.yaml from that release, unchanged, so an upgrade is a plain replacement.
+# After the first install, Argo CD applies this folder to itself.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - namespace.yaml
+  - install.yaml
+images:
+  - name: quay.io/argoproj/argocd
+    digest: sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910 # v3.6.7
+  - name: public.ecr.aws/docker/library/redis
+    digest: sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79 # 8.10.1-alpine
+patches:
+  # Keep the pods together, so that only one node has to store the large image. It is a preference: if that node
+  # is lost, they start on the other one.
+  - target: { labelSelector: app.kubernetes.io/part-of=argocd, kind: (Deployment|StatefulSet) }
+    patch: |
+      - op: add
+        path: /spec/template/metadata/labels/app.kubernetes.io~1part-of
+        value: argocd
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          podAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector: { matchLabels: { app.kubernetes.io/part-of: argocd } }
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  - target: { kind: StatefulSet, name: argocd-application-controller }
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+  - target: { kind: Deployment, name: argocd-repo-server }
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 768Mi } }
+  - target: { kind: Deployment, name: argocd-applicationset-controller }
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
+  # A cache. Losing it costs a few seconds of work.
+  - target: { kind: Deployment, name: argocd-redis }
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }

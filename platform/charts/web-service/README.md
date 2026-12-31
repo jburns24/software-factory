@@ -39,7 +39,7 @@ Every component gets an OpenTelemetry service name, version and environment. Tel
 
 ## What Argo CD must respect
 
-Argo Rollouts edits two things that Git also holds. The Argo CD applications need both settings:
+Argo Rollouts edits two things that Git also holds. [`apps.yaml`](../../../delivery/production/apps.yaml) therefore has both settings:
 
 - **Apply on the client side**, the default. A server-side apply replaces a Service's whole selector, and visitors then
   reach old and new versions at random.

@@ -1,0 +1,8 @@
+# A promotion changes the commit, and nothing else. To roll back, revert the promotion.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: production
+data:
+  repository: https://github.com/jburns24/software-factory.git
+  commit: 6343bba242d44f26b33c1e9ae0592292d69eed6f
