@@ -25,7 +25,7 @@ and it does not let an author approve their own pull request. A model also judge
 ## Consequences
 
 - On the day of this decision, the owner let agents merge in this repository. `autonomy.yaml` records it as `promote-gated`
-  for docs, dependency and platform changes. Production still needs the owner.
+  for docs, dependency and platform changes, limited to this repository. Production still needs the owner.
 - GitHub does not enforce `autonomy.yaml`. An agent with write access could merge any green pull request, so `propose` is
   an instruction to agents and not a barrier.
 - In an emergency, the owner disables the ruleset in the settings and enables it again.

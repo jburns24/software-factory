@@ -3,8 +3,8 @@
 # promote-gated: merge is automatic on green, the owner approves production
 # full: merge and canary are automatic; a failed canary rolls back by itself
 #
-# On 2026-12-30 the owner gave the factory's agents ownership of this repository. That covers merging here.
-# It does not cover the application repositories, so `app` stays at propose, and so does `secrets`.
+# The classes apply only in the repositories listed here. Everywhere else, every class is at propose.
+repositories: [jburns24/software-factory]
 classes:
   docs: promote-gated
   app: propose
