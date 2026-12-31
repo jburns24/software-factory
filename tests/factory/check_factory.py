@@ -405,8 +405,15 @@ def check_house_rules(f: Factory) -> None:
         try:
             data, _ = _parse((f.root / name).read_text(encoding="utf-8"), markdown=False)
             classes = data.get("classes")
-            if set(data) != {"classes"} or not isinstance(classes, dict) or not classes:
-                raise ValueError("must contain only a non-empty 'classes' mapping")
+            scope = data.get("repositories")
+            if set(data) != {"classes", "repositories"}:
+                raise ValueError("must contain exactly 'repositories' and 'classes'")
+            if not isinstance(classes, dict) or not classes or not isinstance(scope, list):
+                raise ValueError("needs a list of 'repositories' and a non-empty 'classes' mapping")
+            declared = {f"{r['owner']}/{r['name']}" for r in config["repositories"]}
+            for repo in scope:
+                if repo not in declared:
+                    f.error(name, f"repository {repo!r} is not declared in factory.yaml")
             for change_class, level in classes.items():
                 if level not in AUTONOMY_LEVELS:
                     f.error(name, f"{change_class}: {level!r} is not one of {sorted(AUTONOMY_LEVELS)}")

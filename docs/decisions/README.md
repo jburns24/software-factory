@@ -12,4 +12,4 @@ status to `Superseded by NNNN`. Adding what experience later proved right or wro
 | [0003](0003-cluster-pulls-releases.md) | Let the cluster pull approved releases from Git | Accepted |
 | [0004](0004-stateless-cluster.md) | Keep no state in the cluster | Accepted |
 | [0005](0005-deterministic-gates.md) | Make checks and the owner the gates, and agent review advice | Accepted |
-| [0006](0006-verified-database-backups.md) | Back up databases nightly to locked storage, and restore every copy | Proposed |
+| [0006](0006-verified-database-backups.md) | Back up databases nightly to locked storage, and restore every copy | Accepted |

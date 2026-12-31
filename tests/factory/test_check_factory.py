@@ -112,6 +112,8 @@ BREAKAGES = {
     ),
     # House rules
     "unknown autonomy level": ("autonomy.yaml", "app: propose", "app: yolo", "'yolo' is not one of"),
+    "autonomy without a scope": ("autonomy.yaml", "repositories:", "repos:", "must contain exactly"),
+    "autonomy for an unknown repository": ("autonomy.yaml", "/software-factory", "/gone", "is not declared"),
     "missing autonomy file": ("factory.yaml", "autonomy: autonomy.yaml", "autonomy: gone.yaml", "gone.yaml"),
     "missing runtime": ("factory.yaml", "runtime/claude", "runtime/gone", "runtime/gone"),
     "second worker with cluster access": (

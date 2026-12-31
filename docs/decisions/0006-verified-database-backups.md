@@ -1,6 +1,6 @@
 # 0006: Back up databases nightly to locked storage, and restore every copy
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 
 ## Context
