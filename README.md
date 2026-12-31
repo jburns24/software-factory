@@ -42,6 +42,8 @@ CI also scans the history for secrets and home network details with [gitleaks](.
 
 The rules for `main` are in [`.github/rulesets/main.json`](.github/rulesets/main.json), and
 [decision 0005](docs/decisions/0005-deterministic-gates.md) explains them. GitHub does not read that file by itself.
+
+For the first time, import it: repository **Settings**, **Rules**, **Rulesets**, **New ruleset**, **Import a ruleset**.
 After changing it, apply it as a repository admin:
 
 ```sh
@@ -49,5 +51,3 @@ repo=repos/jburns24/software-factory
 id=$(gh api $repo/rulesets --jq '.[] | select(.name == "main") | .id')
 gh api -X PUT $repo/rulesets/$id --input .github/rulesets/main.json
 ```
-
-For the first time, use `gh api -X POST $repo/rulesets --input .github/rulesets/main.json`.
