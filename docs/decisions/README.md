@@ -13,4 +13,5 @@ status to `Superseded by NNNN`. Adding what experience later proved right or wro
 | [0004](0004-stateless-cluster.md) | Keep no state in the cluster | Accepted |
 | [0005](0005-deterministic-gates.md) | Make checks and the owner the gates, and agent review advice | Accepted |
 | [0006](0006-verified-database-backups.md) | Back up databases nightly to locked storage, and restore every copy | Accepted |
+| [0007](0007-github-pages.md) | Publish the teaching site from this repository to GitHub Pages | Accepted |
 | [0008](0008-outside-in-monitoring.md) | Watch production from outside, with alert rules that are tested | Accepted |

@@ -25,7 +25,8 @@
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
           { "context": "factory", "integration_id": 15368 },
-          { "context": "secrets", "integration_id": 15368 }
+          { "context": "secrets", "integration_id": 15368 },
+          { "context": "site", "integration_id": 15368 }
         ]
       }
     }

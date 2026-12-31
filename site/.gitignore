@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+# Written by scripts/generate.mjs from docs/, factory/ and README.md.
+src/content/docs/decisions/
+src/content/docs/learnings/
+src/content/docs/factory/
+src/content/docs/status.md
