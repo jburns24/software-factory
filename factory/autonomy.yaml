@@ -11,3 +11,4 @@ classes:
   dependency: promote-gated
   platform: promote-gated
   secrets: propose
+  promotion: propose # A change to delivery/production, which the cluster follows.

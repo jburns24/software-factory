@@ -2,7 +2,7 @@
 
 ## Change class
 
-<!-- docs, app, dependency, platform or secrets. See factory/autonomy.yaml. -->
+<!-- docs, app, dependency, platform, secrets or promotion. See factory/autonomy.yaml. -->
 
 ## Evidence
 

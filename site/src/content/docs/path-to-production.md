@@ -12,7 +12,8 @@ Pull requests, checks and merging on green work today, for this repository. Noth
 3. **Check.** The cheapest checks run first: lint and types, then unit tests, then policy and image scans, then browser
    tests in a throwaway cluster.
 4. **Build once.** Merging builds one image. Its digest, a fingerprint of the exact content, follows it from here on.
-5. **Approve.** The owner approves that digest for production.
+5. **Approve.** The owner merges a pull request that changes one line: the commit that production runs. The cluster fetches the rest
+   [by itself](/software-factory/decisions/0010-production-follows-a-pinned-commit/).
 6. **Canary.** The cluster sends the new version a small share of traffic and tests it. A home cluster has few visitors, so
    each step also generates its own traffic. Otherwise a fault that hits one request in twenty could go unseen.
 7. **Finish or go back.** A good version gets all traffic. A bad one loses its share at once, because the old version never
