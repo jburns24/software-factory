@@ -6,7 +6,7 @@
   <svg viewBox="0 0 560 600" role="img" aria-labelledby="arch-title arch-desc">
     <title id="arch-title">Who may change what</title>
     <desc id="arch-desc">
-      Today, cloud agents open pull requests in Git and the owner merges them. A workstation repairs the cluster by hand.
+      Today, cloud agents change Git by pull request, and merge most of them once every check is green. The owner decides the rest. A workstation repairs the cluster by hand.
       Planned: the cluster pulls approved releases from Git and sends telemetry to monitoring outside the house, and
       alerts become issues for the agents.
     </desc>
@@ -27,7 +27,7 @@
 
     <g class="text">
       <text x="105" y="43" class="name">Owner</text>
-      <text x="105" y="67">approves</text>
+      <text x="105" y="67">has the final say</text>
       <text x="395" y="43" class="name">Cloud agents</text>
       <text x="395" y="67">no cluster access</text>
       <text x="255" y="203" class="name">Git: this repository</text>
@@ -50,8 +50,8 @@
     </g>
 
     <g class="label">
-      <text x="117" y="130">merges</text>
-      <text x="385" y="130" text-anchor="end">open pull requests</text>
+      <text x="117" y="130">approves</text>
+      <text x="385" y="130" text-anchor="end">change by pull request</text>
       <text x="137" y="304">pulls releases</text>
       <text x="137" y="479">telemetry</text>
       <text x="525" y="304" text-anchor="end">alerts become issues</text>

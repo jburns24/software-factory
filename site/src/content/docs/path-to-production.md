@@ -4,7 +4,7 @@ description: How a change will travel from request to full traffic, and back if 
 ---
 
 :::caution[Planned]
-Pull requests, checks and the owner's merge work today, for this repository. Nothing here releases an application yet.
+Pull requests, checks and merging on green work today, for this repository. Nothing here releases an application yet.
 :::
 
 1. **Request.** An issue is labelled as ready. An agent classifies it by kind and risk.

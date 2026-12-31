@@ -19,7 +19,7 @@ learning from what happens. Each principle below names where to see it, or says 
 
 | Practice | Here |
 | --- | --- |
-| Checks decide, opinions advise | An agent's review can raise a concern. Only [checks and the owner](/software-factory/decisions/0005-deterministic-gates/) decide what merges. |
+| Checks decide, opinions advise | An agent's review can raise a concern. The gates are [checks and the owner](/software-factory/decisions/0005-deterministic-gates/): agents may merge most changes to this repository once every check is green, and the owner approves production. |
 | Test the checks | We [broke the factory on purpose](/software-factory/learnings/2026-12-30-check-that-the-check-fails/) to see CI fail. |
 | Test somewhere real | **Planned:** each change runs in a throwaway cluster with the same setup as production. |
 | Watch from outside | **Planned:** monitoring runs outside the cluster, so it can report that the cluster is gone. |
@@ -30,5 +30,5 @@ learning from what happens. Each principle below names where to see it, or says 
 | --- | --- |
 | Write down why | Each [decision](/software-factory/decisions/) records what was passed over, so a later reader can tell whether the reasons still hold. |
 | Turn surprises into changes | Each [learning](/software-factory/learnings/) ends with what is different now. |
-| Give trust in steps | [`autonomy.yaml`](https://github.com/jburns24/software-factory/blob/main/factory/autonomy.yaml) sets how much agents may do alone for each kind of change. Every kind starts at the lowest level. |
+| Give trust in steps | [`autonomy.yaml`](https://github.com/jburns24/software-factory/blob/main/factory/autonomy.yaml) sets how much agents may do alone for each kind of change. Trust is raised one level at a time, by a reviewed change to that file. |
 | Improve by measuring | **Planned:** agent instructions are tuned against fixed test cases, and a change stays only if the scores rise. |
