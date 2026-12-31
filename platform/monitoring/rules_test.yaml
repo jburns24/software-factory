@@ -54,6 +54,19 @@ tests:
               description: Probes from every location are failing.
               runbook: docs/runbooks/respond-to-an-alert.md#an-app-is-down
 
+  # Grafana starts a new series, with a new config_version, whenever a check is changed.
+  - name: one failed round right after a check was changed does not page
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio", config_version="1"}', values: "1x300 _x60" }
+      - { series: 'probe_success{job="recipes", probe="Oregon", config_version="1"}', values: "1x300 _x60" }
+      - { series: 'probe_success{job="recipes", probe="Ohio", config_version="2"}', values: "_x300 0x4 1x55" }
+      - { series: 'probe_success{job="recipes", probe="Oregon", config_version="2"}', values: "_x300 0x4 1x55" }
+    alert_rule_test:
+      - { eval_time: 304m, alertname: AppDown, exp_alerts: [] }
+      - { eval_time: 308m, alertname: AppDown, exp_alerts: [] }
+      - { eval_time: 325m, alertname: AppUnreliable, exp_alerts: [] }
+
   - name: five bad minutes in every hour never page, but do open a ticket
     interval: 5m
     input_series:
