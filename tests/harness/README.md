@@ -43,6 +43,16 @@ This starts an empty cluster and installs production on it with [the script](../
 uses. A small Git server on this machine stands in for GitHub. The tests then change the cluster by hand, promote a good and a broken
 version by commit, and take the sealing key away. The golden path tests above skip Argo CD, so that they stay quick.
 
+## Test the telemetry
+
+```sh
+uv run pytest -m golden_path tests/telemetry                      # about four minutes
+```
+
+This runs the production collectors, sends them good and bad data, and judges what arrives at a stand-in for Grafana Cloud. The
+stand-in keeps metrics in Prometheus, so the queries of the alerts and the dashboard run here too. With `KEEP_CLUSTER=1`, the cluster stays
+and the next run starts faster. Delete the namespaces `telemetry` and `shop` in between.
+
 ## What differs from production
 
 - Release checks last 15 seconds instead of 60, and deadlines are shorter. See `TEST_PLATFORM` in [harness.py](harness.py).

@@ -87,6 +87,18 @@ def test_a_new_alert_opens_one_issue():
     assert steps([alert()], [issue("AppDown/recipes")]) == []
 
 
+def test_two_applications_with_the_same_problem_get_an_issue_each():
+    alerts = [alert("ReleaseWithdrawn", job=None) for _ in range(2)]
+    for each, namespace in zip(alerts, ("recipes", "five31"), strict=True):
+        each["labels"] |= {"namespace": namespace, "name": "web"}
+    assert set(incidents.by_key(alerts)) == {"ReleaseWithdrawn/recipes/web", "ReleaseWithdrawn/five31/web"}
+
+
+def test_no_alert_names_a_node():
+    """Issues are public."""
+    assert not [rule["alert"] for rule in RULES if re.search(r"labels\.(node|pod|instance)", str(rule))]
+
+
 def test_an_ended_alert_is_noted_once_and_left_open():
     assert steps([], [issue("AppDown/recipes")]) == [("recovered", 7)]
     assert steps([], [issue("AppDown/recipes", "recovered")]) == []

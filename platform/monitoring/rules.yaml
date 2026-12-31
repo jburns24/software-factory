@@ -1,5 +1,6 @@
 # Every alert of the factory, as standard Prometheus rules. Terraform loads them into Grafana, and rules_test.yaml runs
-# them against made-up outages with promtool. A query returns something only while there is a problem.
+# them against made-up outages with promtool. A query returns something only while there is a problem, and its value must be
+# above zero, or Grafana does not see it. Labels and texts end up in public issues, so none may name a node.
 #
 # The objective is 99% of probes good over 14 days, so the error budget is 1%, or 3 hours 22 minutes.
 # severity: page   somebody should look now
@@ -95,3 +96,136 @@ groups:
           summary: "Alerts have not been copied to GitHub for more than 6 hours"
           description: "Alerts still arrive by email, but they open no incident issue."
           runbook: docs/runbooks/respond-to-an-alert.md#a-scheduled-job-is-missing
+
+  # What the collectors in the cluster report (platform/cluster/telemetry). None of these fires before they are installed.
+  # Visitors do not feel any of it yet, so nearly all are tickets.
+  - name: cluster
+    rules:
+      - alert: ClusterSilent
+        expr: |
+          count(count_over_time(k8s_node_condition{condition="Ready"}[10d]))
+          unless
+          count(count_over_time(k8s_node_condition{condition="Ready"}[10m]))
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The cluster has stopped reporting"
+          description: "Nobody would notice a problem in it that visitors do not see yet."
+          runbook: docs/runbooks/respond-to-an-alert.md#the-cluster-is-silent
+
+      # Kubernetes says 1 for ready, 0 for not ready, and -1 when it has lost contact.
+      - alert: NodeNotReady
+        expr: |
+          count(k8s_node_condition{condition="Ready"} < 1)
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "A node is not ready"
+          description: "Everything runs on what is left."
+          runbook: docs/runbooks/respond-to-an-alert.md#a-node-is-not-ready
+
+      # At 85% Kubernetes starts to delete images, and soon after to stop pods.
+      - alert: NodeDiskFilling
+        expr: |
+          count(1 - k8s_node_filesystem_available_bytes / k8s_node_filesystem_capacity_bytes > 0.8)
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "A node's disk is more than 80% full"
+          description: "Kubernetes stops pods when it fills up."
+          runbook: docs/runbooks/respond-to-an-alert.md#a-disk-is-filling
+
+      - alert: ContainerRestarting
+        expr: |
+          sum by (namespace, container) (increase(k8s_container_restarts[1h])) > 3
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.container }} keeps restarting"
+          description: "It restarted more than three times within an hour."
+          runbook: docs/runbooks/respond-to-an-alert.md#a-container-keeps-restarting
+
+      # In this metric a rollout that kubectl calls Degraded has one of these phases.
+      - alert: ReleaseWithdrawn
+        expr: |
+          max by (namespace, name) (rollout_info{phase=~"Abort|Timeout|Error|InvalidSpec"}) > 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The new version of {{ $labels.namespace }}/{{ $labels.name }} was withdrawn"
+          description: "It failed its release check or never started. Visitors have the previous version, and Git still names the new one."
+          runbook: docs/runbooks/respond-to-an-alert.md#a-release-was-withdrawn
+
+      # An application that is only degraded has the alert above.
+      - alert: OutOfStepWithGit
+        expr: |
+          max by (name) (
+            argocd_app_info{sync_status!="Synced"} or argocd_app_info{project="platform", health_status!="Healthy"}
+          ) > 0
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.name }} does not match Git"
+          description: "Argo CD has not been able to make it so for half an hour."
+          runbook: docs/runbooks/respond-to-an-alert.md#the-cluster-does-not-match-git
+
+  # The free plan takes 10,000 series, and 50 GB a month each of logs and traces. Beyond that Grafana refuses data, and with it
+  # the measurements that every other alert here needs.
+  - name: telemetry-budget
+    rules:
+      - alert: SeriesBudget
+        expr: |
+          count({__name__!=""}) > 7000
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "More than 70% of the free metric series are in use"
+          description: "At 10,000, Grafana refuses new ones, and alerts go blind."
+          runbook: docs/runbooks/respond-to-an-alert.md#telemetry-nears-a-limit
+
+      - alert: VolumeBudget
+        expr: |
+          sum by (url_path) (rate(otelcol_exporter_queue_batch_send_size_bytes_sum{url_path=~".*/(logs|traces)"}[6h]))
+          * 30 * 86400 > 0.7 * 50e9
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Logs or traces would use more than 70% of a month's free volume"
+          description: "Judged by the last six hours."
+          runbook: docs/runbooks/respond-to-an-alert.md#telemetry-nears-a-limit
+
+      # A page, because in two days it would be too late.
+      - alert: VolumeFlood
+        expr: |
+          sum by (url_path) (rate(otelcol_exporter_queue_batch_send_size_bytes_sum{url_path=~".*/(logs|traces)"}[30m]))
+          * 3 * 86400 > 50e9
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: "Logs or traces are flooding, and a month's free volume would be gone within three days"
+          description: "Find the source and stop it, or alerts and logs go blind."
+          runbook: docs/runbooks/respond-to-an-alert.md#telemetry-nears-a-limit
+
+      - alert: TelemetryRefused
+        expr: |
+          sum(increase(otelcol_exporter_send_failed_metric_points_total[1h])) > 0
+          or
+          sum(increase(otelcol_exporter_send_failed_log_records_total[1h])) > 0
+          or
+          sum(increase(otelcol_exporter_send_failed_spans_total[1h])) > 0
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Some telemetry from the cluster is lost"
+          description: "The collectors tried to deliver it for minutes and gave up."
+          runbook: docs/runbooks/respond-to-an-alert.md#telemetry-is-lost

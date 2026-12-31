@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: telemetry
+  labels:
+    # The agent reads the nodes' log files, which the stricter levels forbid.
+    pod-security.kubernetes.io/enforce: privileged

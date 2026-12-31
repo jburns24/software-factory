@@ -1,0 +1,260 @@
+# What leaves the cluster, and how much of it. Our budget is a part of what Grafana Cloud's free plan takes each month:
+#
+#            free           ours    kept by
+#   metrics  10,000 series  7,000   a list of names, one point a minute
+#   logs     50 GB          10 GB   rules for what to drop, repeats joined, and an alert
+#   traces   50 GB          10 GB   a limit in bytes per second
+#
+# tests/telemetry checks every rule here in a real cluster.
+receivers:
+  # For applications. They may send traces, and metrics whose names start with "app.".
+  otlp:
+    protocols: { http: { endpoint: 0.0.0.0:4318 } }
+  # For the agents and the collectors' own metrics. A network policy keeps applications out.
+  otlp/internal:
+    protocols: { grpc: { endpoint: 0.0.0.0:14317 } }
+  k8s_cluster:
+    collection_interval: 60s
+    metrics: { k8s.node.condition: { enabled: true } }
+  k8s_events: { dedup_interval: 1h }
+  # Traefik counts every request to every application, instrumented or not. Argo knows what is released.
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: platform
+          scrape_interval: 60s
+          scrape_timeout: 20s
+          sample_limit: 5000
+          kubernetes_sd_configs: [{ role: pod, namespaces: { names: [kube-system, argocd, argo-rollouts] } }]
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_number]
+              regex: (traefik;9100|argocd-application-controller;8082|argo-rollouts;8090)
+              action: keep
+            - { source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name], target_label: job }
+            - { source_labels: [__meta_kubernetes_pod_name], target_label: instance }
+          metric_relabel_configs:
+            # They say nothing we use.
+            - { regex: dest_server|repo|autosync_enabled|operation, action: labeldrop }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20 }
+
+  # --- metrics ---
+
+  # Only what an alert or a dashboard uses. To see something new, add its name here.
+  filter/platform_metrics:
+    error_mode: ignore
+    metric_conditions:
+      - |
+        not ContainsValue([
+          "k8s.node.condition", "k8s.node.cpu.usage", "k8s.node.memory.available", "k8s.node.memory.working_set",
+          "k8s.node.filesystem.available", "k8s.node.filesystem.capacity",
+          "k8s.container.restarts", "container.cpu.usage", "container.memory.working_set",
+          "traefik_service_requests_total", "traefik_service_request_duration_seconds",
+          "argocd_app_info", "rollout_info",
+          "otelcol_exporter_sent_spans", "otelcol_exporter_sent_log_records", "otelcol_exporter_sent_metric_points",
+          "otelcol_exporter_send_failed_spans", "otelcol_exporter_send_failed_log_records",
+          "otelcol_exporter_send_failed_metric_points", "otelcol_exporter_queue_batch_send_size_bytes"
+        ], metric.name)
+  filter/app_metrics:
+    error_mode: ignore
+    metric_conditions: ['not IsMatch(metric.name, "^app\\.")']
+  # Labels are what a query needs. An ID that changes with every pod start would make new series each time.
+  transform/metric_labels:
+    error_mode: ignore
+    metric_statements:
+      # The agents and the Kubernetes API describe their subject in the resource, and name no service.
+      - conditions: ['resource.attributes["service.name"] == nil']
+        statements:
+          - set(datapoint.attributes["namespace"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil
+          - set(datapoint.attributes["pod"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil
+          - set(datapoint.attributes["container"], resource.attributes["k8s.container.name"]) where resource.attributes["k8s.container.name"] != nil
+          - set(datapoint.attributes["node"], resource.attributes["k8s.node.name"]) where resource.attributes["k8s.node.name"] != nil
+      - statements:
+          - delete_key(datapoint.attributes, "server.address")
+          - delete_key(datapoint.attributes, "server.port")
+      # Apart from the first group. In one group, the first point would take these away from the points after it.
+      - statements:
+          - set(resource.attributes["service.name"], "cluster") where resource.attributes["service.name"] == nil
+          - keep_keys(resource.attributes, ["service.name", "service.namespace", "service.instance.id"])
+
+  # --- logs ---
+
+  # Find out how serious a line is, from the forms our programs use: JSON, level=info, INFO before the first lowercase word, and
+  # Kubernetes' I0102. A line that says nothing keeps severity 0 and is treated as information.
+  transform/logs:
+    error_mode: ignore
+    log_statements:
+      - set(resource.attributes["service.namespace"], resource.attributes["k8s.namespace.name"]) where resource.attributes["service.namespace"] == nil
+      # The same name that the golden path chart gives to traces: application-component.
+      - set(resource.attributes["service.name"], Concat([resource.attributes["k8s.namespace.name"], resource.attributes["k8s.container.name"]], "-")) where resource.attributes["service.name"] == nil and resource.attributes["k8s.container.name"] != nil
+      - set(log.cache["json"], ParseJSON(log.body)) where IsString(log.body) and IsMatch(log.body, "^\\s*\\{.*\\}\\s*$")
+      - set(log.cache["level"], ConvertCase(log.cache["json"]["level"], "upper")) where IsString(log.cache["json"]["level"])
+      - set(log.cache["level"], "DEBUG") where IsDouble(log.cache["json"]["level"]) and log.cache["json"]["level"] < 30
+      - set(log.cache["level"], "INFO") where IsDouble(log.cache["json"]["level"]) and log.cache["json"]["level"] >= 30 and log.cache["json"]["level"] < 40
+      - set(log.cache["level"], "WARN") where IsDouble(log.cache["json"]["level"]) and log.cache["json"]["level"] >= 40 and log.cache["json"]["level"] < 50
+      - set(log.cache["level"], "ERROR") where IsDouble(log.cache["json"]["level"]) and log.cache["json"]["level"] >= 50
+      - merge_maps(log.cache, ExtractPatterns(log.body, "^[^a-z]{0,60}?\\b(?P<level>TRACE|TRC|DEBUG|DBG|INFO|INF|WARNING|WARN|WRN|ERROR|ERR|CRITICAL|FATAL|FTL|PANIC)\\b"), "upsert") where log.cache["level"] == nil and IsString(log.body)
+      - merge_maps(log.cache, ExtractPatterns(log.body, "\\b(?:level|lvl)=\"?(?P<level>[a-zA-Z]+)"), "upsert") where log.cache["level"] == nil and IsString(log.body)
+      - merge_maps(log.cache, ExtractPatterns(log.body, "^(?P<level>[IWEF])\\d{4} \\d\\d:"), "upsert") where log.cache["level"] == nil and IsString(log.body)
+      - set(log.cache["level"], ConvertCase(log.cache["level"], "upper")) where log.cache["level"] != nil
+      - set(log.severity_number, SEVERITY_NUMBER_DEBUG) where log.cache["level"] != nil and IsMatch(log.cache["level"], "^(TRACE|TRC|DEBUG|DBG)$")
+      - set(log.severity_number, SEVERITY_NUMBER_INFO) where log.cache["level"] != nil and IsMatch(log.cache["level"], "^(INFO|INF|I|NOTICE)$")
+      - set(log.severity_number, SEVERITY_NUMBER_WARN) where log.cache["level"] != nil and IsMatch(log.cache["level"], "^(WARN|WARNING|WRN|W)$")
+      - set(log.severity_number, SEVERITY_NUMBER_ERROR) where log.cache["level"] != nil and IsMatch(log.cache["level"], "^(ERROR|ERR|E|CRITICAL|FATAL|FTL|F|PANIC)$")
+      - set(log.severity_text, "DEBUG") where log.severity_number == SEVERITY_NUMBER_DEBUG
+      - set(log.severity_text, "INFO") where log.severity_number == SEVERITY_NUMBER_INFO
+      - set(log.severity_text, "WARN") where log.severity_number == SEVERITY_NUMBER_WARN
+      - set(log.severity_text, "ERROR") where log.severity_number == SEVERITY_NUMBER_ERROR
+      - delete_key(log.attributes, "log.file.path")
+      - delete_key(log.attributes, "logtag")
+      - keep_keys(resource.attributes, ["service.name", "service.namespace", "k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "k8s.node.name", "k8s.object.kind", "k8s.object.name"])
+  filter/logs:
+    error_mode: ignore
+    log_conditions:
+      - log.severity_number > 0 and log.severity_number < SEVERITY_NUMBER_INFO
+      # Of the platform's own components only what went wrong.
+      - log.severity_number > 0 and log.severity_number < SEVERITY_NUMBER_WARN and IsMatch(resource.attributes["k8s.namespace.name"], "^(kube-.*|argocd|argo-rollouts|cert-manager|metallb-system)$")
+      # Health checks. When one fails, Kubernetes reports an event.
+      - log.severity_number < SEVERITY_NUMBER_WARN and IsMatch(log.body, "kube-probe/|\\b(GET|HEAD) /(api/)?(health|healthz|livez|readyz|ready)\\b")
+  filter/events:
+    error_mode: ignore
+    log_conditions: ["log.severity_number < SEVERITY_NUMBER_WARN"]
+  # Identical lines within a minute become one, with a count.
+  log_dedup: { interval: 60s, timestamp_mode: preserved }
+
+  # --- traces ---
+
+  filter/traces:
+    error_mode: ignore
+    trace_conditions:
+      # A condition that asks for an attribute that is missing ends the check, so each one asks first.
+      - span.attributes["user_agent.original"] != nil and IsMatch(span.attributes["user_agent.original"], "^kube-probe/")
+      - span.attributes["url.path"] != nil and IsMatch(span.attributes["url.path"], "^/(api/)?(health|healthz|livez|readyz|ready)$")
+      - span.attributes["http.target"] != nil and IsMatch(span.attributes["http.target"], "^/(api/)?(health|healthz|livez|readyz|ready)(\\?|$)")
+  # After every trace has been counted: keep errors, slow requests and a tenth of the rest. Together at most 3,800 bytes a
+  # second, or 9.8 GB in 30 days, whatever happens. The bursts let the start of an incident through in full.
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 5000
+    maximum_trace_size_bytes: 1000000
+    sample_on_first_match: true
+    decision_cache: { sampled_cache_size: 20000, non_sampled_cache_size: 20000 }
+    policies:
+      - name: errors
+        type: and
+        and:
+          and_sub_policy:
+            - { name: failed, type: status_code, status_code: { status_codes: [ERROR] } }
+            - { name: limit, type: bytes_limiting, bytes_limiting: { bytes_per_second: 2000, burst_capacity: 5000000 } }
+      - name: slow
+        type: and
+        and:
+          and_sub_policy:
+            - { name: over-a-second, type: latency, latency: { threshold_ms: 1000 } }
+            - { name: limit, type: bytes_limiting, bytes_limiting: { bytes_per_second: 1000, burst_capacity: 2000000 } }
+      - name: sample
+        type: and
+        and:
+          and_sub_policy:
+            - { name: a-tenth, type: probabilistic, probabilistic: { sampling_percentage: 10 } }
+            - { name: limit, type: bytes_limiting, bytes_limiting: { bytes_per_second: 800, burst_capacity: 2000000 } }
+
+  # --- secrets ---
+
+  # The last step before anything leaves. A safety net: an application should not log a secret in the first place.
+  # After "cookie:" the rest of the line goes, because a cookie may hold quotes and semicolons. It can take something useful along.
+  transform/redact:
+    error_mode: ignore
+    log_statements:
+      - replace_pattern(log.body, "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***") where IsString(log.body)
+      - replace_pattern(log.body, "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***") where IsString(log.body)
+      - replace_pattern(log.body, "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***") where IsString(log.body)
+      - replace_pattern(log.body, "://[^/\\s:@]*:[^/\\s@]+@", "://***@") where IsString(log.body)
+    trace_statements:
+      - statements:
+          - delete_matching_keys(span.attributes, "(?i)^http\\.(request|response)\\.header\\.(authorization|cookie|set-cookie|x-api-key)$")
+          - replace_all_patterns(span.attributes, "value", "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***")
+          - replace_all_patterns(span.attributes, "value", "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***")
+          - replace_all_patterns(span.attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+          - replace_all_patterns(span.attributes, "value", "://[^/\\s:@]*:[^/\\s@]+@", "://***@")
+          - replace_pattern(span.status.message, "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***")
+          - replace_pattern(span.status.message, "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***")
+          - replace_pattern(span.status.message, "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+          - replace_pattern(span.status.message, "://[^/\\s:@]*:[^/\\s@]+@", "://***@")
+      # Errors arrive as events, with their message.
+      - statements:
+          - replace_all_patterns(spanevent.attributes, "value", "(?i)(cookie\"?\\s*[:=])[^\\r\\n]+", "$${1}***")
+          - replace_all_patterns(spanevent.attributes, "value", "(?i)((?:authorization|password|passwd|secret|token|api[_-]?key)\"?\\s*[:=]\\s*\"?(?:bearer |basic )?)[^\\s\"',;&]+", "$${1}***")
+          - replace_all_patterns(spanevent.attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "***")
+          - replace_all_patterns(spanevent.attributes, "value", "://[^/\\s:@]*:[^/\\s@]+@", "://***@")
+
+connectors:
+  forward/traces: {}
+  # Requests, errors and duration of every operation, counted before sampling so that the numbers stay true.
+  span_metrics:
+    namespace: traces.span.metrics
+    metrics_flush_interval: 60s
+    metrics_expiration: 1h
+    series_expiration: 1h
+    # A program that puts an ID in a span's name could otherwise use up every series we have.
+    aggregation_cardinality_limit: 200
+    dimensions: [{ name: service.version }]
+    resource_metrics_key_attributes: [service.name, service.namespace]
+    histogram: { unit: s, explicit: { buckets: [100ms, 300ms, 1s, 3s] } }
+
+exporters:
+  # Until there are credentials. Everything still runs, and nothing leaves.
+  nop: {}
+  otlp_http/grafana:
+    endpoint: ${env:OTLP_ENDPOINT:-https://not-set.invalid}
+    auth: { authenticator: basic_auth/grafana }
+    # In memory only. A longer outage of Grafana loses data, never the cluster's memory.
+    sending_queue: { batch: { flush_timeout: 10s } }
+    retry_on_failure: { max_elapsed_time: 10m }
+
+extensions:
+  health_check: { endpoint: 0.0.0.0:13133 }
+  basic_auth/grafana:
+    client_auth: { username: "${env:OTLP_USER:-not-set}", password: "${env:OTLP_TOKEN:-not-set}" }
+
+service:
+  extensions: [health_check, basic_auth/grafana]
+  telemetry:
+    resource: { attributes: [{ name: service.name, value: telemetry-gateway }, { name: service.instance.id, value: "${env:POD_NAME}" }] }
+    logs: { level: warn }
+    metrics:
+      level: detailed # For the size of what is sent. The list above drops the rest.
+      readers:
+        - periodic:
+            interval: 60000
+            exporter: { otlp: { protocol: grpc, endpoint: "http://localhost:14317" } }
+  pipelines:
+    metrics/platform:
+      receivers: [otlp/internal, k8s_cluster, prometheus]
+      processors: [memory_limiter, filter/platform_metrics, transform/metric_labels]
+      exporters: ["${env:EXPORTER:-nop}"]
+    metrics/apps:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/app_metrics, transform/metric_labels]
+      exporters: ["${env:EXPORTER:-nop}"]
+    metrics/spans:
+      receivers: [span_metrics]
+      processors: [transform/metric_labels]
+      exporters: ["${env:EXPORTER:-nop}"]
+    logs/containers:
+      receivers: [otlp/internal]
+      processors: [memory_limiter, transform/logs, filter/logs, transform/redact, log_dedup]
+      exporters: ["${env:EXPORTER:-nop}"]
+    logs/events:
+      receivers: [k8s_events]
+      processors: [memory_limiter, filter/events, transform/logs, transform/redact]
+      exporters: ["${env:EXPORTER:-nop}"]
+    traces/all:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/traces]
+      exporters: [span_metrics, forward/traces]
+    traces/kept:
+      receivers: [forward/traces]
+      processors: [tail_sampling, transform/redact]
+      exporters: ["${env:EXPORTER:-nop}"]

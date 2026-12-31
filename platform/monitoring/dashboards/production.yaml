@@ -1,0 +1,225 @@
+# Production at a glance: what visitors get, then releases, the nodes, and what the telemetry itself uses.
+# This is Grafana's dashboard JSON, written as YAML. ../terraform/dashboards.tf applies it.
+uid: factory-production
+title: Production
+refresh: 5m
+time: { from: now-24h, to: now }
+panels:
+  - id: 1
+    title: "Requests per minute, by status"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 0, y: 0, w: 12, h: 8 }
+    fieldConfig:
+      defaults: { unit: short, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{code}}"
+        expr: >-
+          sum by (code) (rate(traefik_service_requests_total[$__rate_interval])) * 60
+  - id: 2
+    title: "Server errors by application, share of requests"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 12, y: 0, w: 12, h: 8 }
+    fieldConfig:
+      defaults: { unit: percentunit, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{service}}"
+        expr: >-
+          sum by (service) (rate(traefik_service_requests_total{code=~"5.."}[$__rate_interval])) / sum by (service) (rate(traefik_service_requests_total[$__rate_interval])) or sum by (service) (rate(traefik_service_requests_total[$__rate_interval])) * 0
+  - id: 3
+    title: "95th percentile of the time to answer, by application"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 0, y: 8, w: 12, h: 8 }
+    fieldConfig:
+      defaults: { unit: s, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{service}}"
+        expr: >-
+          histogram_quantile(0.95, sum by (service, le) (rate(traefik_service_request_duration_seconds_bucket[$__rate_interval])))
+  - id: 4
+    title: "Requests per minute, by version (applications that send traces)"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 12, y: 8, w: 12, h: 8 }
+    fieldConfig:
+      defaults: { unit: short, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{job}} {{service_version}}"
+        expr: >-
+          sum by (job, service_version) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[$__rate_interval])) * 60
+  - id: 5
+    title: "Releases that were withdrawn"
+    type: stat
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 0, y: 16, w: 6, h: 5 }
+    fieldConfig:
+      defaults: { unit: short, thresholds: { mode: absolute, steps: [{ color: green, value: null }, { color: orange, value: 1 }] } }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: ""
+        expr: >-
+          count(rollout_info{phase=~"Abort|Timeout|Error|InvalidSpec"}) or vector(0)
+  - id: 6
+    title: "Out of step with Git"
+    type: stat
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 6, y: 16, w: 6, h: 5 }
+    fieldConfig:
+      defaults: { unit: short, thresholds: { mode: absolute, steps: [{ color: green, value: null }, { color: orange, value: 1 }] } }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: ""
+        expr: >-
+          count(argocd_app_info{sync_status!="Synced"}) or vector(0)
+  - id: 7
+    title: "Container restarts in a day"
+    type: stat
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 12, y: 16, w: 6, h: 5 }
+    fieldConfig:
+      defaults: { unit: short, thresholds: { mode: absolute, steps: [{ color: green, value: null }, { color: orange, value: 5 }] } }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: ""
+        expr: >-
+          sum(increase(k8s_container_restarts[1d]))
+  - id: 8
+    title: "Nodes that are ready"
+    type: stat
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 18, y: 16, w: 6, h: 5 }
+    fieldConfig:
+      defaults: { unit: short }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: ""
+        expr: >-
+          count(k8s_node_condition{condition="Ready"} == 1)
+  - id: 9
+    title: "Disk in use, by node"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 0, y: 21, w: 8, h: 8 }
+    fieldConfig:
+      defaults: { unit: percentunit, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{node}}"
+        expr: >-
+          1 - k8s_node_filesystem_available_bytes / k8s_node_filesystem_capacity_bytes
+  - id: 10
+    title: "Memory available, by node"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 8, y: 21, w: 8, h: 8 }
+    fieldConfig:
+      defaults: { unit: bytes, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{node}}"
+        expr: >-
+          k8s_node_memory_available_bytes
+  - id: 11
+    title: "Processor cores in use, by node"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 16, y: 21, w: 8, h: 8 }
+    fieldConfig:
+      defaults: { unit: short, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{node}}"
+        expr: >-
+          k8s_node_cpu_usage
+  - id: 12
+    title: "Containers that use the most memory"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 0, y: 29, w: 12, h: 8 }
+    fieldConfig:
+      defaults: { unit: bytes, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{namespace}}/{{container}}"
+        expr: >-
+          topk(10, max by (namespace, container) (container_memory_working_set_bytes))
+  - id: 13
+    title: "Containers that use the most processor cores"
+    type: timeseries
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 12, y: 29, w: 12, h: 8 }
+    fieldConfig:
+      defaults: { unit: short, min: 0 }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: "{{namespace}}/{{container}}"
+        expr: >-
+          topk(10, sum by (namespace, container) (container_cpu_usage))
+  - id: 14
+    title: "Metric series, of 10,000 free"
+    type: stat
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 0, y: 37, w: 8, h: 5 }
+    fieldConfig:
+      defaults: { unit: short, thresholds: { mode: absolute, steps: [{ color: green, value: null }, { color: orange, value: 7000 }] } }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: ""
+        expr: >-
+          count({__name__!=""})
+  - id: 15
+    title: "Logs in a month at this rate, of 50 GB free"
+    type: stat
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 8, y: 37, w: 8, h: 5 }
+    fieldConfig:
+      defaults: { unit: decbytes, thresholds: { mode: absolute, steps: [{ color: green, value: null }, { color: orange, value: 35000000000 }] } }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: ""
+        expr: >-
+          sum(rate(otelcol_exporter_queue_batch_send_size_bytes_sum{url_path=~".*/logs"}[6h])) * 30 * 86400
+  - id: 16
+    title: "Traces in a month at this rate, of 50 GB free"
+    type: stat
+    datasource: { type: prometheus, uid: grafanacloud-prom }
+    gridPos: { x: 16, y: 37, w: 8, h: 5 }
+    fieldConfig:
+      defaults: { unit: decbytes, thresholds: { mode: absolute, steps: [{ color: green, value: null }, { color: orange, value: 35000000000 }] } }
+      overrides: []
+    targets:
+      - refId: A
+        legendFormat: ""
+        expr: >-
+          sum(rate(otelcol_exporter_queue_batch_send_size_bytes_sum{url_path=~".*/traces"}[6h])) * 30 * 86400
+  - id: 17
+    title: "Warnings and errors"
+    type: logs
+    datasource: { type: loki, uid: grafanacloud-logs }
+    gridPos: { x: 0, y: 42, w: 24, h: 12 }
+    options: { showTime: true, wrapLogMessage: true }
+    targets:
+      - refId: A
+        expr: >-
+          {service_name=~".+"} | severity_text=~"(?i)warn.*|error"

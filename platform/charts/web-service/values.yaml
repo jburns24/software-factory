@@ -4,8 +4,8 @@ components: {}
 # What the platform decides. An application must not set these: they differ only between environments.
 platform:
   environment: production
-  # Where to send OpenTelemetry data. Empty turns the SDK off.
-  otlpEndpoint: ""
+  # Where to send OpenTelemetry data: platform/cluster/telemetry. Empty turns the SDK off.
+  otlpEndpoint: http://gateway.telemetry:4318
   # Share of visitors that a canary gets at each step. Each step runs the release check before the next.
   canaryWeights: [20, 50]
   # How long the previous version of a blue-green component keeps running after the switch.

@@ -126,3 +126,147 @@ tests:
       - { series: 'factory_job_success_timestamp_seconds{workflow="incident-sync"}', values: "0+600x10" }
     alert_rule_test:
       - { eval_time: 1h, alertname: DatabaseBackupMissing, exp_alerts: *no_backup }
+
+  - name: the cluster rules are quiet before the collectors are installed
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio"}', values: "1x120" }
+    alert_rule_test:
+      - { eval_time: 2h, alertname: ClusterSilent, exp_alerts: [] }
+      - { eval_time: 2h, alertname: TelemetryRefused, exp_alerts: [] }
+      - { eval_time: 2h, alertname: SeriesBudget, exp_alerts: [] }
+
+  - name: a cluster that goes silent is noticed
+    interval: 1m
+    input_series:
+      - { series: 'k8s_node_condition{condition="Ready", node="one"}', values: "1x60 _x60" }
+    alert_rule_test:
+      - { eval_time: 60m, alertname: ClusterSilent, exp_alerts: [] }
+      - eval_time: 90m
+        alertname: ClusterSilent
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "The cluster has stopped reporting"
+              description: "Nobody would notice a problem in it that visitors do not see yet."
+              runbook: docs/runbooks/respond-to-an-alert.md#the-cluster-is-silent
+
+  - name: a lost node and a full disk are noticed, without naming the node
+    interval: 1m
+    input_series:
+      - { series: 'k8s_node_condition{condition="Ready", node="one"}', values: "1x120" }
+      - { series: 'k8s_node_condition{condition="Ready", node="two"}', values: "1x30 -1x90" }
+      - { series: 'k8s_node_filesystem_available_bytes{node="one"}', values: "50x120" }
+      - { series: 'k8s_node_filesystem_capacity_bytes{node="one"}', values: "100x120" }
+      - { series: 'k8s_node_filesystem_available_bytes{node="two"}', values: "50x30 10x90" }
+      - { series: 'k8s_node_filesystem_capacity_bytes{node="two"}', values: "100x120" }
+    alert_rule_test:
+      - { eval_time: 29m, alertname: NodeNotReady, exp_alerts: [] }
+      - eval_time: 45m
+        alertname: NodeNotReady
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "A node is not ready"
+              description: "Everything runs on what is left."
+              runbook: docs/runbooks/respond-to-an-alert.md#a-node-is-not-ready
+      - { eval_time: 45m, alertname: NodeDiskFilling, exp_alerts: [] }
+      - eval_time: 70m
+        alertname: NodeDiskFilling
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "A node's disk is more than 80% full"
+              description: "Kubernetes stops pods when it fills up."
+              runbook: docs/runbooks/respond-to-an-alert.md#a-disk-is-filling
+
+  - name: a container that restarts again and again is noticed, and one restart is not
+    interval: 1m
+    input_series:
+      - { series: 'k8s_container_restarts{namespace="recipes", container="web", pod="a"}', values: "0+0.2x120" }
+      - { series: 'k8s_container_restarts{namespace="five31", container="web", pod="b"}', values: "0x60 1x60" }
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels: { namespace: recipes, container: web, severity: ticket }
+            exp_annotations:
+              summary: "recipes/web keeps restarting"
+              description: "It restarted more than three times within an hour."
+              runbook: docs/runbooks/respond-to-an-alert.md#a-container-keeps-restarting
+
+  - name: a withdrawn release is one ticket, and a sync that never ends is another
+    interval: 1m
+    input_series:
+      - { series: 'rollout_info{namespace="recipes", name="web", phase="Abort"}', values: "1x120" }
+      - { series: 'rollout_info{namespace="five31", name="web", phase="Completed"}', values: "1x120" }
+      - series: 'argocd_app_info{name="recipes", project="apps", sync_status="Synced", health_status="Degraded"}'
+        values: "1x120"
+      - series: 'argocd_app_info{name="five31", project="apps", sync_status="OutOfSync", health_status="Healthy"}'
+        values: "1x20 _x100"
+      - series: 'argocd_app_info{name="platform-policies", project="platform", sync_status="OutOfSync", health_status="Healthy"}'
+        values: "1x120"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ReleaseWithdrawn
+        exp_alerts:
+          - exp_labels: { namespace: recipes, name: web, severity: ticket }
+            exp_annotations:
+              summary: "The new version of recipes/web was withdrawn"
+              description: "It failed its release check or never started. Visitors have the previous version, and Git still names the new one."
+              runbook: docs/runbooks/respond-to-an-alert.md#a-release-was-withdrawn
+      - { eval_time: 25m, alertname: OutOfStepWithGit, exp_alerts: [] }
+      - eval_time: 60m
+        alertname: OutOfStepWithGit
+        exp_alerts:
+          - exp_labels: { name: platform-policies, severity: ticket }
+            exp_annotations:
+              summary: "platform-policies does not match Git"
+              description: "Argo CD has not been able to make it so for half an hour."
+              runbook: docs/runbooks/respond-to-an-alert.md#the-cluster-does-not-match-git
+
+  # 10 GB a month, our own budget, is about 0.23 MB a minute.
+  - name: a normal month is quiet, and twenty times as much is a ticket
+    interval: 1m
+    input_series:
+      - { series: 'otelcol_exporter_queue_batch_send_size_bytes_sum{url_path="/otlp/v1/traces"}', values: "0+230000x600" }
+      - { series: 'otelcol_exporter_queue_batch_send_size_bytes_sum{url_path="/otlp/v1/logs"}', values: "0+4600000x600" }
+    alert_rule_test:
+      - { eval_time: 9h, alertname: VolumeFlood, exp_alerts: [] }
+      - eval_time: 9h
+        alertname: VolumeBudget
+        exp_alerts:
+          - exp_labels: { url_path: /otlp/v1/logs, severity: ticket }
+            exp_annotations:
+              summary: "Logs or traces would use more than 70% of a month's free volume"
+              description: "Judged by the last six hours."
+              runbook: docs/runbooks/respond-to-an-alert.md#telemetry-nears-a-limit
+
+  - name: a flood pages within the hour
+    interval: 1m
+    input_series:
+      - { series: 'otelcol_exporter_queue_batch_send_size_bytes_sum{url_path="/otlp/v1/logs"}', values: "0+15000000x60" }
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: VolumeFlood
+        exp_alerts:
+          - exp_labels: { url_path: /otlp/v1/logs, severity: page }
+            exp_annotations:
+              summary: "Logs or traces are flooding, and a month's free volume would be gone within three days"
+              description: "Find the source and stop it, or alerts and logs go blind."
+              runbook: docs/runbooks/respond-to-an-alert.md#telemetry-nears-a-limit
+
+  - name: telemetry that Grafana keeps refusing is noticed
+    interval: 1m
+    input_series:
+      - { series: 'otelcol_exporter_send_failed_log_records_total{instance="one"}', values: "0x60 0+5x60" }
+    alert_rule_test:
+      - { eval_time: 60m, alertname: TelemetryRefused, exp_alerts: [] }
+      - eval_time: 110m
+        alertname: TelemetryRefused
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "Some telemetry from the cluster is lost"
+              description: "The collectors tried to deliver it for minutes and gave up."
+              runbook: docs/runbooks/respond-to-an-alert.md#telemetry-is-lost

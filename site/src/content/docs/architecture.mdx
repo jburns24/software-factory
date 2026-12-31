@@ -10,7 +10,7 @@ whether a person or an agent wrote it.
 
 <Architecture />
 
-## Four rules shape the rest
+## Five rules shape the rest
 
 **Agents cannot reach production.** Cloud agents change Git and nothing else. One workstation holds the cluster's
 credentials, and it only sets up and repairs the cluster, with the owner's approval for each write.
@@ -25,6 +25,10 @@ it. No outside system needs a way in, and a manual change to the cluster is undo
 
 **What watches or explains the cluster runs outside it.** This site is on GitHub Pages. Monitoring is _planned_ in a hosted
 service with a free plan. Both should still work when the cluster does not.
+
+**Telemetry has one way out, and a budget.** _Tested, not yet in production._ Everything the cluster reports passes one gateway, which drops noise,
+removes secrets, samples traces and never sends more than a fixed amount of them. That keeps a free plan free, and
+[decision 0011](/software-factory/decisions/0011-one-way-out-for-telemetry/) has the numbers.
 
 ## One folder, one reason to change
 

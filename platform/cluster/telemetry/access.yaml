@@ -1,0 +1,58 @@
+# Who may send to the gateway, and what the collectors may read. Neither can write to the cluster or read a secret.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { software-factory/golden-path: "true" } } }]
+      ports: [{ port: 4318 }]
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: agent } } }]
+      ports: [{ port: 14317 }]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: telemetry-agent
+rules:
+  - { apiGroups: [""], resources: [nodes/stats], verbs: [get] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: telemetry-agent
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: telemetry-agent }
+subjects: [{ kind: ServiceAccount, name: agent, namespace: telemetry }]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gateway
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: telemetry-gateway
+rules:
+  - apiGroups: [""]
+    resources: [events, namespaces, nodes, pods, replicationcontrollers, resourcequotas, services, persistentvolumes, persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [daemonsets, deployments, replicasets, statefulsets]
+    verbs: [get, list, watch]
+  - { apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get, list, watch] }
+  - { apiGroups: [autoscaling], resources: [horizontalpodautoscalers], verbs: [get, list, watch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: telemetry-gateway
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: telemetry-gateway }
+subjects: [{ kind: ServiceAccount, name: gateway, namespace: telemetry }]

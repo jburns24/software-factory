@@ -1,0 +1,15 @@
+# Sends telemetry to Grafana Cloud. The gateway waits until the secret is there, so give a new token a new secret name:
+# then the gateway restarts with it by itself.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - grafana-cloud.yaml # Sealed: OTLP_ENDPOINT, OTLP_USER and OTLP_TOKEN.
+patches:
+  - target: { kind: Deployment, name: gateway }
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom
+        value: [{ secretRef: { name: grafana-cloud-1 } }]
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: EXPORTER, value: otlp_http/grafana }

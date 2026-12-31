@@ -32,3 +32,10 @@ def test_an_application_folder_is_named_after_its_application():
     """Argo CD takes the name from the folder, and the test cluster takes it from app.yaml."""
     for file in (ROOT / "delivery/apps").glob("*/app.yaml"):
         assert yaml.safe_load(file.read_text())["name"] == file.parent.name
+
+
+def test_telemetry_leaves_the_cluster_exactly_when_there_are_credentials():
+    """With only one of the two, Argo CD could not build the folder, or nothing would arrive and nobody would know."""
+    folder = ROOT / "platform/cluster/telemetry"
+    on = "export" in yaml.safe_load((folder / "kustomization.yaml").read_text()).get("components", [])
+    assert on == (folder / "export/grafana-cloud.yaml").exists()
