@@ -9,7 +9,7 @@ resources:
   - install.yaml
 images:
   - name: quay.io/argoproj/argocd
-    newTag: v3.6.7
+    digest: sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910 # v3.6.7
   - name: public.ecr.aws/docker/library/redis
     digest: sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79 # 8.10.1-alpine
 patches:

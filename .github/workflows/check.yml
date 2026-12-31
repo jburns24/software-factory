@@ -109,6 +109,3 @@ jobs:
         run: go tool helm version && go tool k3d version && go tool kubeseal --version
       - name: Rebuild production from Git and release to it
         run: uv run --locked pytest -v -x -m golden_path tests/bootstrap --durations=8
-      - name: TEMPORARY find the digest
-        if: always()
-        run: docker buildx imagetools inspect quay.io/argoproj/argocd:v3.6.7

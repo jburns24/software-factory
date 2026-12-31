@@ -315,9 +315,10 @@ def test_reverting_the_release_in_git_makes_it_healthy(factory, releases, images
 def test_a_lost_sealing_key_comes_back_from_its_copy(factory, releases):
     kubectl = factory.harness.kubectl
     kubectl("-n", "kube-system", "delete", "secret", "-l", "sealedsecrets.bitnami.com/sealed-secrets-key")
-    kubectl("-n", "good", "delete", "secret", "sample-env")
+    # The running controller still has the key in memory, and would put a deleted secret back at once.
     kubectl("-n", "kube-system", "rollout", "restart", "deploy/sealed-secrets-controller")
     kubectl("-n", "kube-system", "rollout", "status", "deploy/sealed-secrets-controller", "--timeout=180s")
+    kubectl("-n", "good", "delete", "secret", "sample-env")
     look = ("-n", "good", "secret", "sample-env", "--ignore-not-found", "-o", "name")
     time.sleep(10)
     assert not kubectl("get", *look), (
