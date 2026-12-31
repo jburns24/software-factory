@@ -1,0 +1,3 @@
+description: The owner's workstation. The only runner with cluster credentials. One session at a time.
+platform: { os: linux, arch: x86_64, linux: { dockerImage: ubuntu:24.04 } }
+x-homelab: { remoteControl: true, concurrency: 1, clusterAccess: true }

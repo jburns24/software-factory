@@ -1,0 +1,14 @@
+# AGENTS.md
+
+This repository is public. Never commit secrets, home network details, device names or details about people. Pushing publishes.
+
+- Read `README.md` for the layout and the checks. Run the checks before you push.
+- Read `docs/decisions/` before proposing a design. If you settle a lasting question, add a record.
+- The cluster holds no state. Do not add persistent volumes or anything that needs them.
+- Change production by changing Git. Never apply to the cluster from here.
+- Do not merge pull requests. The owner does, unless `factory/autonomy.yaml` allows it for the change class.
+- Pin GitHub Actions to a full commit SHA with the version in a comment. Pin images by digest.
+- Give each workflow `permissions: contents: read` at the top, and widen it per job only.
+- Name tests `test_*.py`, with a unique file name, next to what they test or in `tests/`. CI finds them anywhere.
+- Never loosen a check to get a pull request through.
+- A new job in `.github/workflows/check.yml` is a required check: add it to `.github/rulesets/main.json` too.

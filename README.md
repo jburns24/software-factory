@@ -1,2 +1,53 @@
 # software-factory
-A working software factory, defined as code and explained as it grows
+
+A working software factory, defined as code and explained as it grows. Agents change Git, checks decide what may merge,
+the cluster pulls what the owner approves, and production is watched from outside.
+
+It runs a few small applications on a home Kubernetes cluster, using only free services.
+
+## Layout
+
+Each top-level folder has one reason to change. `delivery` uses `platform`, and neither knows about `factory`.
+
+| Folder | Holds | Status |
+| --- | --- | --- |
+| [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Defined, not running |
+| [`runtime/`](runtime/claude/README.md) | Adapters that run the definition on an agent vendor | Planned |
+| `platform/` | What every application stands on: cluster, cloud settings, charts, policies | Planned |
+| `delivery/apps/` | One folder per application: how it is deployed, and which digest | Planned |
+| [`tests/`](tests) | Checks on everything above | Factory checks |
+| [`docs/`](docs/decisions/README.md) | Decisions, and later learnings, incidents and runbooks | Decisions |
+| `site/` | The teaching site, built from `docs/` and `factory/` | Planned |
+
+## Change the factory
+
+| To add | Create |
+| --- | --- |
+| An agent | `factory/workers/<name>/worker.md` |
+| A trigger | `factory/automations/<name>/automation.md` |
+| A workflow step | A stage in `factory/factory.yaml` and `factory/stages/<name>.md` |
+
+Then run the same checks as CI. You need [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv run tests/factory/check_factory.py factory   # the definition
+uv run pytest -q                                # the checks themselves
+uv run ruff check . && uv run ruff format --check .
+uv run actionlint && uv run zizmor --offline .github
+```
+
+CI also scans the history for secrets and home network details with [gitleaks](.gitleaks.toml).
+
+## Branch rules
+
+The rules for `main` are in [`.github/rulesets/main.json`](.github/rulesets/main.json), and
+[decision 0005](docs/decisions/0005-deterministic-gates.md) explains them. GitHub does not read that file by itself.
+After changing it, apply it as a repository admin:
+
+```sh
+repo=repos/jburns24/software-factory
+id=$(gh api $repo/rulesets --jq '.[] | select(.name == "main") | .id')
+gh api -X PUT $repo/rulesets/$id --input .github/rulesets/main.json
+```
+
+For the first time, use `gh api -X POST $repo/rulesets --input .github/rulesets/main.json`.

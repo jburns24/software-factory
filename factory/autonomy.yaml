@@ -1,0 +1,10 @@
+# Raise a class one level at a time, and only by a reviewed pull request.
+# propose: agents open the PR, the owner merges and promotes
+# promote-gated: merge is automatic on green, the owner approves production
+# full: merge and canary are automatic; a failed canary rolls back by itself
+classes:
+  docs: propose
+  app: propose
+  dependency: propose
+  platform: propose
+  secrets: propose
