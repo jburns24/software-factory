@@ -1,6 +1,6 @@
 # 0008: Watch production from outside, with alert rules that are tested
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 
 ## Context
