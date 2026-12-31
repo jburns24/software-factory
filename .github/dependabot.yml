@@ -10,3 +10,8 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     groups: { checks: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /site
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { site: { patterns: ["*"] } }

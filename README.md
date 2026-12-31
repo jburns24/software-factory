@@ -16,8 +16,8 @@ Each top-level folder has one reason to change. `delivery` uses `platform`, and 
 | `platform/` | What every application stands on: cluster, cloud settings, charts, policies | Planned |
 | `delivery/apps/` | One folder per application: how it is deployed, and which digest | Planned |
 | [`tests/`](tests) | Checks on everything above | Factory checks |
-| [`docs/`](docs/decisions/README.md) | Decisions, and later learnings, incidents and runbooks | Decisions |
-| `site/` | The teaching site, built from `docs/` and `factory/` | Planned |
+| [`docs/`](docs) | [Decisions](docs/decisions/README.md) and [learnings](docs/learnings/README.md), and later incidents and runbooks | Decisions and learnings |
+| [`site/`](site) | The [teaching site](https://jburns24.github.io/software-factory/), built from `docs/`, `factory/` and this table | Published from `main` |
 
 ## Change the factory
 
@@ -37,6 +37,27 @@ uv run actionlint && uv run zizmor --offline .github
 ```
 
 CI also scans the history for secrets and home network details with [gitleaks](.gitleaks.toml).
+
+## Teaching site
+
+Merging to `main` publishes the site to GitHub Pages. To add to it, add a file. No list or menu needs an edit.
+
+| To add | Create |
+| --- | --- |
+| A decision | `docs/decisions/NNNN-short-title.md`, from [the template](docs/decisions/template.md) |
+| A learning | `docs/learnings/YYYY-MM-DD-short-title.md`, from [the template](docs/learnings/template.md) |
+| An explanation | A page in `site/src/content/docs/`, and its name in the sidebar in `site/astro.config.mjs` |
+
+The other pages are generated when the site is built, so change their source: `factory/`, or the layout table above.
+You need Node 22.23 or newer.
+
+```sh
+cd site && npm ci --ignore-scripts
+npm run dev                  # preview at http://localhost:4321/software-factory/
+npm test && npm run build    # the same checks as CI
+```
+
+For the first time, turn Pages on: repository **Settings**, **Pages**, **Build and deployment**, **Source**, **GitHub Actions**.
 
 ## Branch rules
 
