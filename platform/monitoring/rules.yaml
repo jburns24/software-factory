@@ -8,12 +8,13 @@ groups:
   - name: apps
     rules:
       # Burning the budget 14.4 times too fast: a full outage gets here in about 9 minutes. The best location counts, so
-      # trouble near one probe does not page. The 15-minute window ends the alert soon after the app recovers.
+      # trouble near one probe does not page. "and probe_success" leaves out locations that no longer report, whose old
+      # successes would hide the outage. The 15-minute window ends the alert soon after the app recovers.
       - alert: AppDown
         expr: |
-          1 - max by (job) (avg_over_time(probe_success[1h])) > 14.4 * 0.01
+          1 - max by (job) (avg_over_time(probe_success[1h]) and probe_success) > 14.4 * 0.01
           and
-          1 - max by (job) (avg_over_time(probe_success[15m])) > 14.4 * 0.01
+          1 - max by (job) (avg_over_time(probe_success[15m]) and probe_success) > 14.4 * 0.01
         for: 2m
         labels:
           severity: page
@@ -25,9 +26,9 @@ groups:
       # Three times too fast for a day: short failures that never page but would still miss the objective.
       - alert: AppUnreliable
         expr: |
-          1 - max by (job) (avg_over_time(probe_success[1d])) > 3 * 0.01
+          1 - max by (job) (avg_over_time(probe_success[1d]) and probe_success) > 3 * 0.01
           and
-          1 - max by (job) (avg_over_time(probe_success[2h])) > 3 * 0.01
+          1 - max by (job) (avg_over_time(probe_success[2h]) and probe_success) > 3 * 0.01
         for: 15m
         labels:
           severity: ticket

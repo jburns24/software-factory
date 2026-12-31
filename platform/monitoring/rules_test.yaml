@@ -39,6 +39,21 @@ tests:
     alert_rule_test:
       - { eval_time: 170m, alertname: AppDown, exp_alerts: [] }
 
+  - name: a location that went silent while all was well does not hide an outage
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="recipes", probe="Ohio"}', values: "1x120 _x60" }
+      - { series: 'probe_success{job="recipes", probe="Oregon"}', values: "1x120 0x60" }
+    alert_rule_test:
+      - eval_time: 135m
+        alertname: AppDown
+        exp_alerts:
+          - exp_labels: { job: recipes, severity: page }
+            exp_annotations:
+              summary: recipes is down
+              description: Probes from every location are failing.
+              runbook: docs/runbooks/respond-to-an-alert.md#an-app-is-down
+
   - name: five bad minutes in every hour never page, but do open a ticket
     interval: 5m
     input_series:
