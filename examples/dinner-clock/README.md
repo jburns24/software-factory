@@ -17,6 +17,7 @@ beans: boil 8 min
   `1 h 30 min`. `hr`, `hour`, `hours`, `m`, `mins`, `minute` and `minutes` work too.
 - A typed time means the first such time that is not more than 4 hours ago. So `00:20` typed in the evening is tomorrow,
   and `19:00` typed at 19:05 is five minutes ago: the plan then says how late dinner will be.
+  A time that the clocks skip when they go forward means the next day that has it.
 - The steps of a dish follow each other without a pause. The page does not check whether you can do two things at once.
 - A plan does not move once made. If you have not started in time, **Plan from now** makes a new one.
 - **Share this plan** sends a link that holds the whole plan. Nothing is stored. Whoever opens it sees the times on their own clock.

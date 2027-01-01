@@ -104,6 +104,19 @@ test('5: a time that happens twice means the first one that is not long ago', as
   assert.match(new URL(page.url()).searchParams.get('eat'), /^2027-10-31T02:30:00\+02:00$/);
 });
 
+test('5: a time that the clocks skip is not turned into another time', async () => {
+  // The clock goes from 02:00 to 03:00 on 2027-03-28, so there is no 02:30 that night.
+  for (const [now, serve] of [
+    ['2027-03-28T00:30:00+01:00', /02:30 tomorrow/],
+    ['2027-03-27T23:00:00+01:00', /02:30 on Mon,? 29 Mar/],
+  ]) {
+    const page = await visit(now);
+    await cook(page, '02:30', 'toast: 5 min');
+    assert.match(await id(page, 'serve').textContent(), serve);
+    assert.equal(new URL(page.url()).searchParams.get('eat'), '2027-03-29T02:30:00+02:00');
+  }
+});
+
 test('6: the address holds the plan, and another visitor sees the same', async () => {
   const page = await visit(evening);
   await cook(page, '19:00', meal);

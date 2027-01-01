@@ -25,12 +25,14 @@ function occurrence(typed, now) {
   const [hours, minutes] = typed.split(':').map(Number);
   const earliest = Math.floor(now / 60000) * 60000 - 4 * 3600000;
   const found = [];
-  for (const days of [-1, 0, 1]) {
+  // Up to the day after tomorrow: tonight the clock may have passed this time, and tomorrow may skip it.
+  for (const days of [-1, 0, 1, 2]) {
     const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hours, minutes);
     // When the clock goes back, the same time comes a second time, half an hour or an hour later.
+    // When it goes forward, a skipped time turns into another one here, and does not count.
     for (const later of [0, 30, 60]) {
       const date = new Date(first.getTime() + later * 60000);
-      if (later === 0 || clock(date) === clock(first)) found.push(date);
+      if (clock(date) === typed) found.push(date);
     }
   }
   return found.filter((date) => date >= earliest).sort((a, b) => a - b)[0];
