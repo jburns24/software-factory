@@ -13,7 +13,7 @@ button { font-size: 24px; font-weight: bold; cursor: pointer; }
 form button { background: #14532d; border-color: #14532d; color: #fff; }
 ol { list-style: none; margin: 0 0 16px; padding: 0; }
 li { display: flex; gap: 12px; align-items: baseline; padding: 12px 0; border-top: 1px solid #8888; }
-li time { font-size: 32px; font-weight: bold; font-variant-numeric: tabular-nums; }
+li time { flex: none; white-space: nowrap; font-size: 32px; font-weight: bold; font-variant-numeric: tabular-nums; }
 li div { min-width: 0; }
 li[data-state="passed"] { opacity: 0.55; }
 .day { display: block; }

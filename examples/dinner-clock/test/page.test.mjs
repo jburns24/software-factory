@@ -239,6 +239,26 @@ test('8: made for a phone', async () => {
   assert.ok(size.top >= -1 && size.top < 200, `timeline not in view: ${size.top}`);
 });
 
+test('8: on narrow phones every step time stays on one line', async () => {
+  // Ordinary names that are longer than the screen is wide, and one that cannot break at a space.
+  const dishes = `chicken thighs: season 5 min, roast 45 min\nroast chicken: 90 min\n${'x'.repeat(40)}: 5 min`;
+  for (const width of [320, 360, 390]) {
+    const page = await visit(evening, { viewport: { width, height: 740 }, hasTouch: true, isMobile: true });
+    await cook(page, '19:00', dishes);
+
+    const { wide, lines } = await page.evaluate(() => ({
+      wide: document.documentElement.scrollWidth,
+      lines: [...document.querySelectorAll('[data-testid=step] time')].map((time) => {
+        const range = document.createRange();
+        range.selectNodeContents(time);
+        return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size;
+      }),
+    }));
+    assert.deepEqual(lines, [1, 1, 1, 1], `a time is broken at ${width} px`);
+    assert.ok(wide <= width, `scrolls sideways at ${width} px: ${wide}`);
+  }
+});
+
 test('9: names from a link are only text', async () => {
   const markup = '<img src=x onerror=alert(1)>';
   const query = new URLSearchParams({
