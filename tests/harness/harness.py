@@ -304,7 +304,7 @@ def up(options) -> int:
         if options.ref and app.is_relative_to(REPOSITORY):
             app = platform / app.relative_to(REPOSITORY)
         source = options.source.resolve() if options.source else None
-        version = options.version
+        version = options.version or "local"
         if options.source_ref:
             repository = source or REPOSITORY
             commit = run(
@@ -314,14 +314,15 @@ def up(options) -> int:
             # Without --source the code is part of this repository, at the place that app.yaml names.
             code = yaml.safe_load((app / "app.yaml").read_text()).get("source", ".")
             source = exported if source else exported / options.app.resolve().relative_to(REPOSITORY) / code
-            version = commit
+            version = options.version or commit
 
         harness = Harness(options.name, platform)
         harness.create(options.k3s)
         release = None if source else released(app)
         namespace = harness.deploy(app, release or harness.build(app, version, source))
         components = yaml.safe_load((app / "values.yaml").read_text())["components"]
-        phases = {name: harness.wait_settled(namespace, name) for name in components}
+        # Long enough for a slow start at every step of a release strategy.
+        phases = {name: harness.wait_settled(namespace, name, 480) for name in components}
         for name, phase in phases.items():
             print(f"{namespace}/{name}: {phase}")
         for host, port in addresses(harness, app):
@@ -349,7 +350,6 @@ def main() -> int:
     start.add_argument("--source-ref", help="commit of the application to build")
     start.add_argument(
         "--version",
-        default="local",
         help="name of this version. A new name is a release, even of the same code",
     )
     start.add_argument("--k3s", help="k3s image, to try another Kubernetes release")
