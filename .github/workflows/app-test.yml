@@ -10,6 +10,6 @@ permissions:
 
 jobs:
   smallest:
-    uses: ./.github/workflows/app.yml
+    uses: ./.github/workflows/app.yml # zizmor: ignore[self-repository] actionlint does not know the new form yet
     with:
       path: tests/application

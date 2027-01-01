@@ -37,7 +37,7 @@ jobs:
 
 [The workflow](../../.github/workflows/app.yml) runs `./check` on arm64, which is what production runs on. It installs Go if there
 is a `go.mod`, and Node if there is a `.node-version`. An application in a folder of this repository calls the workflow
-as `./.github/workflows/app.yml` and passes its folder as `path`.
+as `./.github/workflows/app.yml` and passes its folder as `path`, as [app-test.yml](../../.github/workflows/app-test.yml) does.
 
 ## An application in the cluster
 
