@@ -307,6 +307,7 @@ def test_quoting_or_mentioning_a_step_does_not_repeat_it(github):
 
 def test_a_review_of_an_unverified_commit_does_not_count(github):
     advance(github, triage(), SPEC, BUILT, verify(github))
+    refused(github, {"next": "verify", "summary": "I would rather not say"}, "a verdict is due")
     github.sha = "b" * 40
     refused(github, review(github), "changed after it was verified")
     assert advance(github, {"next": "verify", "summary": "it moved"}).stage == "verify"

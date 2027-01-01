@@ -327,6 +327,10 @@ def judge(github, run: Run, result: dict, config: dict) -> dict:
         if missing:
             raise Refused(f"no evidence for criterion {', '.join(missing)}")
         after_attempt(run, config, all(r.get("pass") is True for r in results.values()), stage, target)
+    if stage in ("review", "release") and target == "verify":
+        now = {url: pull_state(github, url)["sha"] for url in run.pulls}
+        if now == judged(run, "verify"):
+            raise Refused("nothing changed since it was verified, so a verdict is due")
     if stage == "review" and target != "verify":
         seen["commits"] = require_same_commits(github, run, need(result, "commits", dict))
         if seen["commits"] != judged(run, "verify"):
