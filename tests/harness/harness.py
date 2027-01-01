@@ -271,6 +271,32 @@ def addresses(harness: Harness, app: Path) -> list[tuple[str, int]]:
     return [(host, harness.port(443)) for host in hosts]
 
 
+def wait_for_route(host: str, port: int, seconds: float = 20) -> None:
+    """Give the ingress controller a moment to learn about a new application.
+
+    A release is Healthy when its pods are. The ingress controller notices a few seconds later, and answers 404 or 503
+    until then. An application may mean such an answer, so this stops waiting without an error.
+    """
+    url = f"https://{host}:{port}/"
+    options = ["--insecure", "--noproxy", host, "--resolve", f"{host}:{port}:127.0.0.1", "--max-time", "5"]
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        status = run(
+            "curl",
+            "--silent",
+            "--output",
+            "/dev/null",
+            "--write-out",
+            "%{http_code}",
+            *options,
+            url,
+            check=False,
+        )
+        if status not in ("000", "404", "502", "503"):
+            return
+        time.sleep(1)
+
+
 def up(options) -> int:
     with tempfile.TemporaryDirectory() as folder:
         platform = export(REPOSITORY, options.ref, Path(folder) / "platform") if options.ref else REPOSITORY
@@ -299,6 +325,7 @@ def up(options) -> int:
         for name, phase in phases.items():
             print(f"{namespace}/{name}: {phase}")
         for host, port in addresses(harness, app):
+            wait_for_route(host, port)
             print(
                 f"curl --insecure --noproxy {host} --resolve {host}:{port}:127.0.0.1 https://{host}:{port}/"
             )
