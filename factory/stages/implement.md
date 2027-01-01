@@ -8,7 +8,8 @@ Make the smallest change that meets the acceptance criteria.
 4. Run the repository's own checks locally before you push. Start the program and use it once as a visitor would.
 5. Open a pull request that fills in the repository's template, or else says what changed, its class, the evidence, and how to roll
    back. Use one pull request per repository. Mark it ready for review.
-6. Wait for CI. A red check is yours to fix. Answer and resolve every review conversation.
+6. Report as soon as you have pushed. The foreman waits for CI, and comes back to you with a red check or an open review
+   conversation. Both are yours: fix what is wrong, answer and resolve the conversation.
 
 Never skip, delete or loosen a test or a check to get to green. If a check is wrong, say so and change it in its own pull request.
 Never commit a secret, a home network address or a device name. Assume that every repository becomes public one day.
