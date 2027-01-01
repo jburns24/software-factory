@@ -76,7 +76,11 @@ jobs:
             echo "::notice::No deploy/app.yaml, so this application does not run in the cluster"
             exit 0
           fi
-          uv run --locked tests/harness/harness.py up "$APP/deploy" --source "$APP"
+          # The first release of an application skips the release strategy. Only the second goes through it.
+          for version in first second; do
+            uv run --locked tests/harness/harness.py up "$APP/deploy" --source "$APP" --version "$version"
+          done
+          uv run --locked tests/harness/harness.py kubectl get analysisruns --all-namespaces
           addresses=$(uv run --locked tests/harness/harness.py address "$APP/deploy")
           awk '{ print "127.0.0.1", $1 }' <<< "$addresses" | sudo tee -a /etc/hosts
           read -r host port <<< "$addresses"
@@ -86,5 +90,5 @@ jobs:
         working-directory: factory
         run: |
           cluster="uv run --locked tests/harness/harness.py kubectl"
-          $cluster get rollouts,pods,jobs --all-namespaces || true
+          $cluster get rollouts,analysisruns,pods,jobs --all-namespaces || true
           $cluster get events --all-namespaces --sort-by=.lastTimestamp | tail -40 || true

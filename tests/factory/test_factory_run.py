@@ -172,6 +172,12 @@ def test_a_build_counts_only_with_green_checks(github, checks, words):
     refused(github, BUILT, words)
 
 
+def test_a_build_with_an_open_conversation_is_not_finished(github):
+    advance(github, triage(), SPEC)
+    github.threads = [{"resolved": False, "path": "main.go"}]
+    refused(github, BUILT, "unresolved conversations on main.go")
+
+
 def test_a_pull_request_elsewhere_does_not_count(github):
     advance(github, triage(repositories=["jburns24/other"]), SPEC)
     refused(github, BUILT, "triage did not name")
@@ -226,8 +232,8 @@ def test_rework_ends_after_three_rounds(github):
     ],
 )
 def test_what_an_agent_may_not_merge(github, change, words):
-    github.files, github.threads = change.get("files", github.files), change.get("threads", [])
     advance(github, triage(**change.get("triage", {})), SPEC, BUILT, verify(github), review(github))
+    github.files, github.threads = change.get("files", github.files), change.get("threads", [])
     with pytest.raises(factory.Refused, match=words):
         factory.merge(github, ISSUE)
     assert not github.merged

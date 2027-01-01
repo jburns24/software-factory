@@ -255,6 +255,14 @@ def require_green(github, urls: list[str]) -> dict[str, str]:
     return commits
 
 
+def require_no_open_conversations(github, urls: list[str]) -> None:
+    for url in urls:
+        repository, number = parse_pull(url)
+        threads = github.call(f"repos/{repository}/pulls/{number}/ccr/review_threads")
+        if paths := [t["path"] for t in threads if not t["resolved"]]:
+            raise Refused(f"{url} has unresolved conversations on {', '.join(paths)}")
+
+
 def require_same_commits(github, run: Run, claimed: dict) -> dict[str, str]:
     """What an agent looked at must be what would be merged."""
     now = require_green(github, run.pulls)
@@ -320,6 +328,7 @@ def judge(github, run: Run, result: dict, config: dict) -> dict:
             if parse_pull(url)[0] not in allowed:
                 raise Refused(f"{url} is in a repository that triage did not name: {', '.join(allowed)}")
         seen["commits"] = require_green(github, result["pulls"])
+        require_no_open_conversations(github, result["pulls"])
     if stage == "verify":
         seen["commits"] = require_same_commits(github, run, need(result, "commits", dict))
         results = {str(r.get("id")): r for r in need(result, "results", list)}
@@ -635,13 +644,7 @@ def merge(github, issue: str) -> list[str]:
         touched = [name for f in files for name in (f["filename"], f.get("previous_filename")) if name]
         if owned := [name for name in touched if name.startswith(OWNER_ONLY)]:
             raise Refused(f"only the owner merges a change to {', '.join(owned)}")
-        open_threads = [
-            t["path"]
-            for t in github.call(f"repos/{repository}/pulls/{number}/ccr/review_threads")
-            if not t["resolved"]
-        ]
-        if open_threads:
-            raise Refused(f"{url} has unresolved conversations on {', '.join(open_threads)}")
+    require_no_open_conversations(github, run.pulls)
     commits = require_same_commits(github, run, judged(run, "review"))
     for url, sha in commits.items():
         repository, number = parse_pull(url)

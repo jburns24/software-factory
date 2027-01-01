@@ -42,7 +42,7 @@ as `./.github/workflows/app.yml` and passes its folder as `path`, as [app-test.y
 ## An application in the cluster
 
 Follow [the golden path](../../platform/charts/web-service/README.md). The cluster keeps no state. The same workflow then releases the
-application to a cluster like production, and uses it as a visitor.
+application to a cluster like production, releases it again to go through its release strategy, and uses it as a visitor.
 
 | File | Holds |
 | --- | --- |

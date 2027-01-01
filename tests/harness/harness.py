@@ -304,7 +304,7 @@ def up(options) -> int:
         if options.ref and app.is_relative_to(REPOSITORY):
             app = platform / app.relative_to(REPOSITORY)
         source = options.source.resolve() if options.source else None
-        version = "local"
+        version = options.version
         if options.source_ref:
             repository = source or REPOSITORY
             commit = run(
@@ -347,6 +347,11 @@ def main() -> int:
         "--source", type=Path, help="checkout of the application to build, instead of release.yaml"
     )
     start.add_argument("--source-ref", help="commit of the application to build")
+    start.add_argument(
+        "--version",
+        default="local",
+        help="name of this version. A new name is a release, even of the same code",
+    )
     start.add_argument("--k3s", help="k3s image, to try another Kubernetes release")
     address = commands.add_parser("address", help="print the host name and port that reach an application")
     address.add_argument("app", type=Path, help="folder with values.yaml")
