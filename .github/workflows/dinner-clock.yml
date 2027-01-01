@@ -1,0 +1,20 @@
+# Tests examples/dinner-clock, the first application that the factory built by itself.
+name: dinner-clock
+
+on:
+  pull_request:
+    paths:
+      - examples/dinner-clock/**
+      - .github/workflows/app.yml
+      - .github/workflows/dinner-clock.yml
+      - tests/harness/**
+      - platform/**
+
+permissions:
+  contents: read
+
+jobs:
+  dinner-clock:
+    uses: ./.github/workflows/app.yml # zizmor: ignore[self-repository] actionlint does not know the new form yet
+    with:
+      path: examples/dinner-clock
