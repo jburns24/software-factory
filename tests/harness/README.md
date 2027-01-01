@@ -20,6 +20,7 @@ Run `up` again to release what changed. An application with a `release.yaml` run
 | `--ref <commit>` | The platform and the application's folder from that commit of this repository |
 | `--source <checkout>` | The application's code from a local checkout, and builds it |
 | `--source-ref <commit>` | The code from that commit. The build sees the files only, never the history |
+| `--version <name>` | A name for this version. A new name is a release, even of the same code |
 | `--k3s <image>` | Another Kubernetes release, to rehearse an upgrade |
 | `--name <name>` | A cluster of its own, so that several can run side by side. Goes before `up` |
 
