@@ -1,0 +1,89 @@
+# Tests an application, in this repository or in any other. See docs/runbooks/build-an-application.md.
+name: application
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: Folder of the application in the calling repository
+        type: string
+        default: .
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # The processor type of the production nodes.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find the languages
+        id: has
+        env:
+          APP: ${{ inputs.path }}
+        run: |
+          [ ! -f "$APP/go.mod" ] || echo "go=true" >> "$GITHUB_OUTPUT"
+          [ ! -f "$APP/.node-version" ] || echo "node=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.has.outputs.go
+        with:
+          go-version-file: ${{ inputs.path }}/go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.has.outputs.node
+        with:
+          node-version-file: ${{ inputs.path }}/.node-version
+          package-manager-cache: false
+      - name: Run the application's own checks
+        working-directory: ${{ inputs.path }}
+        run: ./check
+
+  production-like:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: caller
+          persist-credentials: false
+      # toJSON, because actionlint does not know these two properties of the job yet.
+      - name: Get the platform that this workflow belongs to
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          path: factory
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: factory/tests/harness/tools/go.mod
+          cache-dependency-path: factory/tests/harness/tools/go.sum
+      - name: Look for secrets
+        env:
+          APP: ${{ github.workspace }}/caller/${{ inputs.path }}
+        run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 dir --redact --verbose "$APP"
+      - name: Release it to a cluster like production, and use it as a visitor
+        working-directory: factory
+        env:
+          APP: ${{ github.workspace }}/caller/${{ inputs.path }}
+        run: |
+          if [ ! -f "$APP/deploy/app.yaml" ]; then
+            echo "::notice::No deploy/app.yaml, so this application does not run in the cluster"
+            exit 0
+          fi
+          uv run --locked tests/harness/harness.py up "$APP/deploy" --source "$APP"
+          read -r host port < <(uv run --locked tests/harness/harness.py address "$APP/deploy")
+          echo "127.0.0.1 $host" | sudo tee -a /etc/hosts
+          APP_URL="https://$host:$port" "$APP/deploy/acceptance"
+      - name: Show what the cluster saw
+        if: failure()
+        working-directory: factory
+        run: |
+          cluster="uv run --locked tests/harness/harness.py kubectl"
+          $cluster get rollouts,pods,jobs --all-namespaces || true
+          $cluster get events --all-namespaces --sort-by=.lastTimestamp | tail -40 || true

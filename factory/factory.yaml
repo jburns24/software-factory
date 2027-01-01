@@ -21,7 +21,7 @@ scorerDefaults:
 # What the core spec does not model. Read by our own tooling, ignored by others.
 x-homelab:
   autonomy: autonomy.yaml          # which change classes may merge or promote without the owner
-  runtime: ../runtime/claude       # adapter that maps this tree to Claude scheduled tasks
+  runtime: ../runtime/claude       # how Claude runs this tree, on top of ../runtime/factory.py
   budgets: { maxConcurrentWorkers: 2, maxReviewRounds: 3 }
 
 blueprint:
@@ -30,11 +30,11 @@ blueprint:
   stages:
     triage:
       worker: foreman
-      outputs: Change class (docs, app, platform, incident), affected repositories, and risk level.
+      outputs: Change class, affected repositories and risk level. Acceptance criteria too when there is no spec.
       prompt: { file: stages/triage.md }
       to:
         - stage: spec
-          when: "The change touches a schema, a public API, the platform, or more than one repository."
+          when: "The change is a new application, or touches a schema, a public API, the platform, or more than one repository."
         - stage: implement
           when: "The change is well defined and stays inside one application."
         - stage: handoff
@@ -46,24 +46,32 @@ blueprint:
       prompt: { file: stages/spec.md }
       gates:
         design_signoff:
-          when: The spec changes a database schema, a platform component, or a security boundary.
+          when: >-
+            The spec changes a database schema that is in use, weakens an existing security boundary, costs money, or
+            leaves a choice that is expensive to undo and that the request does not settle.
           prompt: Review the spec and approve it or say what should change.
           outputs: "'approved' to build, or 'revise' with feedback."
       to:
         - stage: spec
           when: "The gate returned 'revise'."
         - stage: implement
-          when: "The spec is approved, or no gate opened."
+          when: "The spec is complete. If the gate opened, the run waits here for the owner."
+        - stage: handoff
+          when: "The request cannot be built as asked."
     implement:
       worker: builder
       inputs: Triage result, and the spec when there is one.
-      outputs: Pull request URL and the evidence that its checks pass.
+      outputs: Pull request URLs and the evidence that their checks pass.
       prompt: { file: stages/implement.md }
-      to: verify
+      to:
+        - stage: verify
+          when: "Every check on the pull requests is green."
+        - stage: handoff
+          when: "Something outside your reach blocks the build."
     verify:
       worker: verifier
       inputs: Pull request URL and acceptance criteria.
-      outputs: Pass or fail for each acceptance criterion, with evidence from the k3d environment.
+      outputs: Pass or fail for each acceptance criterion, with evidence.
       prompt: { file: stages/verify.md }
       to:
         - stage: implement
@@ -82,6 +90,8 @@ blueprint:
           when: "There is a blocking finding."
         - stage: release
           when: "There is no blocking finding."
+        - stage: handoff
+          when: "There is still a blocking finding after three rounds."
     release:
       worker: releaser
       inputs: Merged commit and image digest.
@@ -92,7 +102,11 @@ blueprint:
           when: autonomy.yaml does not allow this change class to promote on its own.
           prompt: Approve this digest for production.
           outputs: "'approved' or 'hold'."
-      to: handoff
+      to:
+        - stage: handoff
+          when: "The change is merged, or is ready and the owner has to merge it."
+        - stage: verify
+          when: "The branch had to be updated, so the commit that was verified is not the one that would be merged."
     handoff:
       worker: foreman
       prompt: { file: stages/handoff.md }

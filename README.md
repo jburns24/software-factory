@@ -11,14 +11,19 @@ Each top-level folder has one reason to change. `delivery` uses `platform`, and 
 
 | Folder | Holds | Status |
 | --- | --- | --- |
-| [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Defined, not running |
-| [`runtime/`](runtime/claude/README.md) | Adapters that run the definition on an agent vendor | Planned |
+| [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Defined, first runs under way |
+| [`runtime/`](runtime/claude/README.md) | The program that moves a request through the definition, and how an agent vendor uses it | First version: from an issue to a tested and reviewed pull request |
 | [`platform/`](platform) | What every application stands on: cluster, cloud settings, charts, policies | [Database backups](docs/runbooks/restore-a-database.md) and [outside monitoring](docs/runbooks/monitoring.md) built, waiting for credentials. [Golden path](platform/charts/web-service/README.md) and policies built and tested, and [releases pulled from Git](docs/runbooks/cluster.md) by Argo CD. [Cluster telemetry](docs/runbooks/telemetry.md) within a free budget. Not yet in production |
 | [`delivery/apps/`](delivery/apps) | One folder per application: how it is deployed, and which digest | Backup and monitoring settings. Deployment is planned |
 | [`delivery/production/`](delivery/production) | Which commit production runs. Merging a change here changes production | Built and tested, not yet in production |
 | [`tests/`](tests) | Checks on everything above, and a [test cluster](tests/harness/README.md) like production | Factory checks, releases of good and bad versions, a rebuild from nothing, and what telemetry arrives |
 | [`docs/`](docs) | [Decisions](docs/decisions/README.md), [learnings](docs/learnings/README.md) and [runbooks](docs/runbooks), and later incidents | Decisions, learnings and runbooks |
 | [`site/`](site) | The [teaching site](https://jburns24.github.io/software-factory/), built from `docs/`, `factory/` and this table | Published from `main` |
+
+## Build something with it
+
+Open an issue that says what you want, and start [the foreman](runtime/claude/foreman.md) on it.
+[How to write a request](docs/runbooks/build-an-application.md), and what a repository needs so that the factory can test it.
 
 ## Change the factory
 

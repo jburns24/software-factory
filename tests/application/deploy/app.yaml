@@ -1,0 +1,5 @@
+# Borrows the program of the golden path sample.
+name: smallest
+source: ..
+components:
+  web: { context: ../golden_path/sample/src }

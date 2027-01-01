@@ -37,5 +37,6 @@ is deployed (`delivery/`). `delivery/` uses `platform/`, and neither knows about
 and still deploy, or replace the cluster and keep the agents. [What exists today](/software-factory/status/) lists each
 folder.
 
-The agents are described in a [vendor-neutral format](/software-factory/decisions/0002-open-factory-spec/). Running them on
-a particular product is the job of a separate adapter in `runtime/`, which is _planned_.
+The agents are described in a [vendor-neutral format](/software-factory/decisions/0002-open-factory-spec/). A small program
+in `runtime/` moves each request from stage to stage and [checks the evidence](/software-factory/decisions/0012-a-program-moves-the-work/)
+on the way. Running the agents on a particular product is the job of a separate adapter beside it.

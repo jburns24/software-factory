@@ -12,6 +12,8 @@ Decide what the request is and where it goes. Do not start solving it.
    - `secrets`: anything that adds, moves or rotates a credential
    - `incident`: production is failing now. Mitigation comes first; also name the class of the fix.
 4. Set the risk: `low` if a revert fully undoes it, `high` if it touches data, identity or a shared component, otherwise `medium`.
-5. If information is missing, ask for all of it in one comment and go to handoff.
+5. Decide whether the request can be built without asking. Fill a gap with the most ordinary choice and name it. Stop only when a
+   wrong guess would waste the whole build: then ask everything at once and go to handoff.
+6. If you skip the spec, write the acceptance criteria yourself. Each one names an observation that a machine can make.
 
 Report the class, repositories, risk and a one-sentence reason for each on the issue.

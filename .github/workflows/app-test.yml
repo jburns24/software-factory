@@ -1,0 +1,15 @@
+# Runs the workflow that applications use on the smallest application there is.
+name: app test
+
+on:
+  pull_request:
+    paths: [.github/workflows/app.yml, .github/workflows/app-test.yml, tests/application/**, tests/harness/**]
+
+permissions:
+  contents: read
+
+jobs:
+  smallest:
+    uses: ./.github/workflows/app.yml
+    with:
+      path: tests/application

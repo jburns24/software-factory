@@ -9,4 +9,4 @@ Say in this order:
 3. The evidence: pull request, checks, digest.
 4. What surprised you. If it would help the next run, open one pull request that adds it to `docs/learnings/`.
 
-If you stopped, name the question that blocks you and what you would do for each answer. Leave the issue open unless the work is finished.
+Close the issue only when nothing is left for the owner. If you stopped, name the question that blocks you and what you would do for each answer.
