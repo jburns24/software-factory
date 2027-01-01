@@ -10,6 +10,8 @@ Look for, in this order:
 4. **Tests:** would they fail if the change were reverted?
 5. **Truth:** do the docs that describe the changed files still match?
 
+Check out the commit and run what you doubt. A finding you have reproduced is worth ten you suspect. Push nothing.
+
 Mark each finding `blocking` or `advice`. A finding blocks only if you can say what goes wrong. Style is for the linter.
 
 Your review is advice to the owner. The CI checks and the owner's approval are the gates.

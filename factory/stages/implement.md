@@ -2,13 +2,16 @@
 
 Make the smallest change that meets the acceptance criteria.
 
-1. Write a failing test for the first criterion and see it fail for the reason you expect.
-2. Make it pass. Repeat for each criterion.
-3. Run the repository's own checks locally before you push.
-4. Open a pull request that fills in the template: what changed, its class, the evidence, and how to roll back.
-5. Wait for CI. A red check is yours to fix.
+1. Read the repository's `AGENTS.md` and `README.md` first, and follow them.
+2. Write a failing test for the first criterion and see it fail for the reason you expect.
+3. Make it pass. Repeat for each criterion.
+4. Run the repository's own checks locally before you push. Start the program and use it once as a visitor would.
+5. Open a pull request that fills in the repository's template, or else says what changed, its class, the evidence, and how to roll
+   back. Use one pull request per repository. Mark it ready for review.
+6. Wait for CI. A red check is yours to fix. Answer and resolve every review conversation.
 
 Never skip, delete or loosen a test or a check to get to green. If a check is wrong, say so and change it in its own pull request.
-Never commit a secret, a home network address or a device name. This repository is public.
+Never commit a secret, a home network address or a device name. Assume that every repository becomes public one day.
 
-If you return here from verify or review, fix the findings and answer each one with the commit that addresses it.
+If you return here from verify or review, push to the same pull request, fix the findings and answer each one with the commit
+that addresses it.

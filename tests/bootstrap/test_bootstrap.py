@@ -209,8 +209,12 @@ def test_an_empty_cluster_becomes_production_from_git_alone(factory):
         *("platform-policies", "platform-telemetry", "good", "bad"),
     }
     for name in ("good", "bad"):
-        answer = wait_for("the first page", lambda name=name: factory.visitors(name).request(), 30)
-        assert (answer.status, answer.getheader("X-Version")) == (200, "v1")
+        # The ingress controller answers 503 until it notices the pods, a moment after they are ready.
+        def first_page(name=name):
+            answer = factory.visitors(name).request()
+            return answer.status == 200 and answer
+
+        assert wait_for("the first page", first_page, 30).getheader("X-Version") == "v1"
     # The page greets with a value that Git holds only sealed.
     secret = factory.get("-n", "good", "secret", "sample-env")
     assert list(secret["data"]) == ["GREETING"]

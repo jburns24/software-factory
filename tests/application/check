@@ -1,0 +1,4 @@
+#!/bin/sh
+# The smallest application that the shared workflow accepts. It proves that the workflow runs "check" on the right processor.
+set -eu
+[ "$(uname -m)" = aarch64 ] || [ -z "${CI:-}" ]

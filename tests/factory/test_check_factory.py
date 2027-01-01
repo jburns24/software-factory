@@ -65,7 +65,7 @@ BREAKAGES = {
     "extension that is not a mapping": ("runners/x.yaml", None, "x-homelab: yes", "must be a mapping"),
     "key that is not a scalar": ("autonomy.yaml", "app: propose", "[a, b]: propose", "must be a scalar"),
     "missing stage worker": ("factory.yaml", "worker: verifier", "worker: gone", "'gone' does not"),
-    "missing stage target": ("factory.yaml", "to: verify", "to: gone", "goes to 'gone'"),
+    "missing stage target": ("factory.yaml", "- stage: verify", "- stage: gone", "goes to 'gone'"),
     "missing start target": ("factory.yaml", "start: { to: triage }", "start: { to: end }", "start goes to"),
     "no way to the end": ("factory.yaml", "to: end", "to: triage", "'end' cannot be reached"),
     "missing prompt file": ("factory.yaml", "stages/verify.md", "stages/gone.md", "does not exist"),

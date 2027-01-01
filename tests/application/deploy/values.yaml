@@ -1,0 +1,7 @@
+components:
+  web:
+    port: 8080
+    health: { live: /healthz }
+    strategy: canary
+    route: { host: smallest.example.com }
+    resources: { cpu: 20m, memory: 32Mi }
