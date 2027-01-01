@@ -49,7 +49,7 @@ application to a cluster like production, and uses it as a visitor.
 | `deploy/app.yaml` | The name, `source: ..`, and the build context and Dockerfile of each component |
 | `deploy/values.yaml` | Port, health address, route, release strategy and resources |
 | `deploy/fixtures.yaml` | What a test has to invent, such as secrets. Optional |
-| `deploy/acceptance` | An executable that uses the running application at `$APP_URL` and exits with an error if it misbehaves. The certificate is self-signed |
+| `deploy/acceptance` | An executable that uses the running application at `$APP_URL` and exits with an error if it misbehaves. The certificate is self-signed. With several host names, it is the first one by alphabet, and the others answer on the same port |
 
 [The smallest application](../../tests/application) shows all of them. Use a host name under `example.com` while the repository is public.
 

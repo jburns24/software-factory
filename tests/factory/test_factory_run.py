@@ -50,11 +50,13 @@ class FakeGitHub:
             case "GET", "/pulls/8":
                 return {
                     "head": {"sha": self.sha},
-                    "base": {"ref": "main"},
+                    "base": {"ref": "main", "repo": {"private": self.private}},
                     "state": "closed" if self.merged else "open",
                     "merged": bool(self.merged),
                 }
             case "GET", "/rules/branches/main":
+                if self.required is None:
+                    raise factory.Refused("GitHub refused")
                 checks = [{"context": name} for name in self.required]
                 return [{"type": "required_status_checks", "parameters": {"required_status_checks": checks}}]
             case "GET", "/pulls/8/ccr/review_threads":
@@ -84,7 +86,8 @@ class FakeGitHub:
 
 
 @pytest.fixture
-def github():
+def github(monkeypatch):
+    monkeypatch.setattr(factory, "credentials_in", lambda text: "hunter2" in text)
     return FakeGitHub()
 
 
@@ -258,7 +261,9 @@ def test_text_in_a_result_survives_and_cannot_end_the_record(github):
     assert factory.load(github, ISSUE).steps[-1]["result"]["reason"] == nasty
 
 
-@pytest.mark.parametrize("secret", ["192.168." + "7.7", "someone@" + "mail.test", "aa:bb:cc:dd:ee:" + "ff"])
+@pytest.mark.parametrize(
+    "secret", ["192.168." + "7.7", "someone@" + "mail.test", "aa:bb:cc:dd:ee:" + "ff", "hunter2"]
+)
 def test_private_details_stay_out_of_public_issues(github, secret):
     factory.start(github, ISSUE)
     refused(github, triage(summary=f"It is at {secret}"), "public")
@@ -287,6 +292,38 @@ def test_a_finished_request_can_run_again_with_what_the_owner_added(github, tmp_
     assert "Blue." in text and "Which color?" not in text
     with pytest.raises(factory.Refused, match="already at 'triage'"):
         factory.start(github, ISSUE)
+
+
+def test_a_blocked_build_can_stop_without_a_pull_request(github):
+    advance(github, triage(), SPEC)
+    assert advance(github, {"next": "handoff", "summary": "blocked"}).stage == "handoff"
+
+
+def test_quoting_or_mentioning_a_step_does_not_repeat_it(github):
+    advance(github, triage(summary="we write <!-- factory-step: {oops} --> here"), SPEC)
+    github.say("> " + github.comments[1]["body"] + "\n\nI agree")
+    assert factory.load(github, ISSUE).stage == "implement"
+
+
+def test_a_review_of_an_unverified_commit_does_not_count(github):
+    advance(github, triage(), SPEC, BUILT, verify(github))
+    github.sha = "b" * 40
+    refused(github, review(github), "changed after it was verified")
+    assert advance(github, {"next": "verify", "summary": "it moved"}).stage == "verify"
+
+
+def test_a_merge_of_something_else_is_reported_as_such(github):
+    advance(github, triage(), SPEC, BUILT, verify(github), review(github))
+    github.sha, github.merged = "b" * 40, True
+    refused(github, {"next": "handoff", "summary": "s", "outcome": "merged"}, "not what was reviewed")
+
+
+def test_unreadable_branch_rules_stop_a_public_repository_only(github):
+    advance(github, triage(), SPEC)
+    github.required = None
+    refused(github, BUILT, "GitHub refused")
+    github.private = True
+    assert advance(github, BUILT).stage == "verify"
 
 
 def test_every_stage_has_fields():

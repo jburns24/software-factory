@@ -92,6 +92,8 @@ blueprint:
           when: "There is no blocking finding."
         - stage: handoff
           when: "There is still a blocking finding after three rounds."
+        - stage: verify
+          when: "The pull request changed after it was verified."
     release:
       worker: releaser
       inputs: Merged commit and image digest.

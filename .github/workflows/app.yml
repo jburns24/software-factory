@@ -77,8 +77,9 @@ jobs:
             exit 0
           fi
           uv run --locked tests/harness/harness.py up "$APP/deploy" --source "$APP"
-          read -r host port < <(uv run --locked tests/harness/harness.py address "$APP/deploy")
-          echo "127.0.0.1 $host" | sudo tee -a /etc/hosts
+          addresses=$(uv run --locked tests/harness/harness.py address "$APP/deploy")
+          awk '{ print "127.0.0.1", $1 }' <<< "$addresses" | sudo tee -a /etc/hosts
+          read -r host port <<< "$addresses"
           APP_URL="https://$host:$port" "$APP/deploy/acceptance"
       - name: Show what the cluster saw
         if: failure()
