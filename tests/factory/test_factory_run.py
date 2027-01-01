@@ -333,5 +333,14 @@ def test_unreadable_branch_rules_stop_a_public_repository_only(github):
     assert advance(github, BUILT).stage == "verify"
 
 
+def test_waiting_covers_every_pull_request(github):
+    advance(github, triage(), SPEC)
+    with pytest.raises(factory.Refused, match="Name each one"):
+        factory.checks(github, ISSUE, 0)
+    assert [s["url"] for s in factory.checks(github, ISSUE, 0, [PULL])] == [PULL]
+    advance(github, BUILT)
+    assert [s["url"] for s in factory.checks(github, ISSUE, 0, [PULL])] == [PULL]
+
+
 def test_every_stage_has_fields():
     assert set(factory.FIELDS) == set(factory.definition()["blueprint"]["stages"])

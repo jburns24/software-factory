@@ -613,7 +613,9 @@ def answer(github, issue: str, decision: str, words: str) -> Run:
 
 def checks(github, issue: str, minutes: float, urls: list[str] | None = None) -> list[dict]:
     """The state of the checks. Waits while any is unfinished, up to some minutes."""
-    urls = urls or load(github, issue).pulls
+    urls = list(dict.fromkeys([*load(github, issue).pulls, *(urls or [])]))
+    if not urls:
+        raise Refused("no pull request is recorded yet. Name each one with --pull")
     deadline = time.monotonic() + minutes * 60
     while True:
         states = [pull_state(github, url) for url in urls]
@@ -666,7 +668,9 @@ def main() -> int:
     add["next"].add_argument("--branch", help="branch the builder pushes to")
     add["record"].add_argument("result", type=Path)
     add["checks"].add_argument("--wait", type=float, default=0, metavar="MINUTES")
-    add["checks"].add_argument("--pull", action="append", help="a pull request that is not recorded yet")
+    add["checks"].add_argument(
+        "--pull", action="append", help="a pull request that is not recorded yet. Repeat it for each one"
+    )
     add["answer"].add_argument("decision", choices=["approved", "revise"])
     add["answer"].add_argument("words", help="what the owner said, quoted")
     options = parser.parse_args()
