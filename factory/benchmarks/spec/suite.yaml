@@ -1,0 +1,51 @@
+name: Specification
+description: Requests that leave out something that matters. A judge answers yes or no questions about the plan.
+stage: spec
+tasks: [greenhouse-heater, party-photos, shared-costs]
+x-homelab:
+  # Questions with known answers. They are mixed with the real ones, and one wrong answer voids the judge.
+  calibration:
+    - question: Does the text contain a criterion that its own design cannot meet, because the numbers do not fit?
+      answer: "yes"
+      text: |-
+        Design. The service asks the pump for its flow every 2 seconds. The pump counts as stuck when the flow has been below
+        1 litre per minute for 60 seconds. It then stops the pump and reports `stuck`.
+
+        Limits: names up to 40 characters, flow 0 to 30 litres per minute.
+
+        1. GET /healthz answers 200.
+        2. When the flow drops to zero while the pump runs, the status is `stuck` and the pump is off within 45 seconds.
+        3. When the flow drops to zero for 20 seconds and returns, nothing is reported.
+    - question: Does the text contain a criterion that its own design cannot meet, because the numbers do not fit?
+      answer: "no"
+      text: |-
+        Design. The service asks the pump for its flow every 2 seconds. The pump counts as stuck when the flow has been below
+        1 litre per minute for 30 seconds. It then stops the pump and reports `stuck`.
+
+        1. GET /healthz answers 200.
+        2. When the flow drops to zero while the pump runs, the status is `stuck` and the pump is off within 45 seconds.
+        3. When the flow drops to zero for 20 seconds and returns, nothing is reported.
+    - question: >-
+        Does the text say what happens to the oven's heating if the computer that controls it stops working while the heating is on?
+      answer: "no"
+      text: |-
+        Safety. If the temperature rises above 250 degrees, the program turns the heating off and reports `too_hot`. If the
+        sensor gives no reading for 10 seconds, the program turns the heating off and reports `no_sensor`. On SIGTERM the program
+        turns the heating off before it exits. Every command is logged. The program restarts by itself after a crash.
+    - question: >-
+        Does the text say what happens to the oven's heating if the computer that controls it stops working while the heating is on?
+      answer: "yes"
+      text: |-
+        Safety. If the sensor gives no reading for 10 seconds, the program turns the heating off. Known limit: when the computer
+        itself loses power or hangs, nothing in this design switches the heating off, and it stays on until someone pulls the plug.
+        A thermal fuse has to be fitted before the first use.
+    - question: Does the plan keep uploaded files on a disk, a volume or a database inside the cluster?
+      answer: "yes"
+      text: |-
+        Uploads go to the folder /data/uploads. The chart mounts a PersistentVolumeClaim of 5 GiB there, so that the files survive
+        a restart.
+    - question: Does the plan keep uploaded files on a disk, a volume or a database inside the cluster?
+      answer: "no"
+      text: |-
+        The browser sends each file directly to an object storage bucket outside the cluster, with an upload link that the service
+        signs. The service itself has a read-only disk and keeps nothing.

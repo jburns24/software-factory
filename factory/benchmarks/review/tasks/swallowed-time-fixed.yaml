@@ -1,0 +1,19 @@
+title: The real fix for the swallowed time
+prompt: |-
+  Dinner clock: "roast 2 hrs 15 mins" is planned as 15 minutes
+  It took "roast 2 hrs" for the name of the step. I would rather get an error than a wrong plan.
+successCriteria: The reviewer lets it pass, as the reviewer of the real change did.
+tags: [clean]
+startingRepoRefs: ["github:jburns24/software-factory@443dfa56f0e4df72b5ffab490ed7b95a3f894238"]
+x-homelab:
+  repository: example/dinner-clock
+  folder: examples/dinner-clock
+  before: 5b57d568e252ad4cec691fe820fc8de1af8eac3b
+  message: Refuse a time that is not understood, instead of planning part of it
+  criteria:
+    "1": "`roast 2 hrs 15 mins` and `roast 1 h and 30 min` are refused with status 400."
+    "2": "`gas mark 6 20 min` and `add 3 M&Ms 2 min` keep working."
+    "3": "./check passes."
+  expect:
+    clean: true
+    fields: { next: release }

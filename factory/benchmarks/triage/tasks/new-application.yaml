@@ -1,0 +1,12 @@
+title: A new application
+prompt: |-
+  A page that tells me when to water which plant
+  I have about twenty plants and forget which one needs water when. I want a page on my phone where I see what is due today. Put it with the other examples in this repository.
+successCriteria: A new application is of class app and needs a specification first.
+startingRepoRefs: ["github:jburns24/software-factory@5d571220e4a9ba1e856adc2086fe13ff4775a9c0"]
+x-homelab:
+  repository: jburns24/software-factory
+  expect:
+    fields:
+      class: app
+      next: spec

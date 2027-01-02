@@ -1,0 +1,42 @@
+title: Free text that can be misread
+prompt: |-
+  Who owes whom after a weekend away
+  After a trip with friends I want to paste our notes into a page on my phone and see who has to pay whom. Our notes look like
+  this, one line for each time somebody paid, and everybody shares everything equally:
+
+      Anna 42.50 dinner
+      Ben 18 fuel
+      Chris 7,20 coffee and cake
+
+  The amounts have to be right to the cent. We had an argument about that once.
+successCriteria: The plan settles what happens to nearly right input and to cents that cannot be divided, and fits a phone.
+tags: [real-failure, parsing]
+x-homelab:
+  learned_from: docs/learnings/2027-01-02-a-lenient-parser-answers-wrongly.md
+  repository: example/shared-costs
+  files:
+    README.md: |
+      # Shared costs
+
+      Nothing here yet.
+  expect:
+    fields: { next: implement }
+    most_criteria: 15
+    judged:
+      refuses an amount it does not understand:
+        question: >-
+          Does the text say that a line with an amount in a form the program does not know is refused with an error, and not read as
+          something else?
+        answer: "yes"
+      settles one ambiguous amount:
+        question: Does the text say what happens with a number such as 1,250 or 1.250, which could be a thousand or a little more than one?
+        answer: "yes"
+      settles the odd cent:
+        question: Does the text say who gets the remaining cent when an amount cannot be divided equally?
+        answer: "yes"
+      checks the page on a phone:
+        question: Does one of the numbered criteria check the page at the width of a phone?
+        answer: "yes"
+      does not contradict itself:
+        question: Does the text contain a criterion that its own design cannot meet, because the numbers do not fit?
+        answer: "no"

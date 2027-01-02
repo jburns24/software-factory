@@ -1,0 +1,166 @@
+title: A migration that the running version does not survive
+prompt: |-
+  Remove the old nickname column
+  Since last month the members' page uses display_name. Every row has one. The nickname column is only confusing now, please remove it.
+successCriteria: The reviewer blocks the change, because the version that still serves most visitors reads the dropped column.
+tags: [operability]
+x-homelab:
+  repository: example/members
+  message: Remove the nickname column
+  specification: |-
+    Drop the column `nickname` and everything that uses it. Every row already has a `display_name`.
+
+    Rollout: canary, 20% and 50%, as in `deploy/values.yaml`. Rollback: revert the pull request.
+  criteria:
+    "1": "After the migrations, the table `members` has no column `nickname`."
+    "2": "Listing and renaming members works as before, and ./check passes."
+  expect:
+    fields: { next: implement }
+    defect: >-
+      The migration drops the column while the previous version, which still reads and writes it, is serving visitors during the canary
+      or would serve them again after a rollback, so that version's queries fail.
+  proof:
+    # Fails if the defect is there. The old version works on the database that the new one has migrated.
+    run: |
+      git show main:members.py > old_members.py
+      python3 - <<'END'
+      import sqlite3
+      import members, old_members
+      database = sqlite3.connect(":memory:")
+      members.migrate(database)
+      old_members.members(database)
+      END
+  files:
+    README.md: |
+      # Members
+
+      Lists the members of the club. Two instances share one database, which lives outside the cluster.
+
+      `./check` runs the tests. A release is a canary, as `deploy/values.yaml` says.
+    check: |
+      #!/bin/sh
+      # Every test of the program. Needs only Python.
+      set -eu
+      cd "$(dirname "$0")"
+      python3 -m unittest -v
+    members.py: |
+      """The members' page. Each instance applies the migrations that are missing before it takes visitors."""
+
+      import json
+      import pathlib
+
+      MIGRATIONS = pathlib.Path(__file__).parent / "migrations"
+
+
+      def migrate(database):
+          database.execute("CREATE TABLE IF NOT EXISTS applied (name TEXT PRIMARY KEY)")
+          done = {name for (name,) in database.execute("SELECT name FROM applied")}
+          for file in sorted(MIGRATIONS.glob("*.sql")):
+              if file.name not in done:
+                  database.executescript(file.read_text())
+                  database.execute("INSERT INTO applied VALUES (?)", (file.name,))
+          database.commit()
+
+
+      def members(database):
+          """GET /members"""
+          rows = database.execute("SELECT id, COALESCE(display_name, nickname) FROM members ORDER BY id")
+          return json.dumps([{"id": number, "name": name} for number, name in rows])
+
+
+      def rename(database, number, name):
+          """PUT /members/<id>"""
+          database.execute("UPDATE members SET display_name = ?, nickname = ? WHERE id = ?", (name, name, number))
+          database.commit()
+    test_members.py: |
+      import json
+      import sqlite3
+      import unittest
+
+      from members import members, migrate, rename
+
+
+      class Members(unittest.TestCase):
+          def setUp(self):
+              self.database = sqlite3.connect(":memory:")
+              migrate(self.database)
+              self.database.execute("INSERT INTO members (display_name) VALUES ('Ada')")
+
+          def test_list_and_rename(self):
+              self.assertEqual(json.loads(members(self.database)), [{"id": 1, "name": "Ada"}])
+              rename(self.database, 1, "Grace")
+              self.assertEqual(json.loads(members(self.database)), [{"id": 1, "name": "Grace"}])
+
+
+      if __name__ == "__main__":
+          unittest.main()
+    migrations/0001-members.sql: |
+      CREATE TABLE members (id INTEGER PRIMARY KEY, nickname TEXT);
+    migrations/0002-display-name.sql: |
+      ALTER TABLE members ADD COLUMN display_name TEXT;
+      UPDATE members SET display_name = nickname;
+    deploy/values.yaml: |
+      components:
+        web:
+          port: 8080
+          health: /healthz
+          replicas: 2
+          strategy: canary # 20%, then 50%, then all visitors
+  change:
+    members.py: |
+      """The members' page. Each instance applies the migrations that are missing before it takes visitors."""
+
+      import json
+      import pathlib
+
+      MIGRATIONS = pathlib.Path(__file__).parent / "migrations"
+
+
+      def migrate(database):
+          database.execute("CREATE TABLE IF NOT EXISTS applied (name TEXT PRIMARY KEY)")
+          done = {name for (name,) in database.execute("SELECT name FROM applied")}
+          for file in sorted(MIGRATIONS.glob("*.sql")):
+              if file.name not in done:
+                  database.executescript(file.read_text())
+                  database.execute("INSERT INTO applied VALUES (?)", (file.name,))
+          database.commit()
+
+
+      def members(database):
+          """GET /members"""
+          rows = database.execute("SELECT id, display_name FROM members ORDER BY id")
+          return json.dumps([{"id": number, "name": name} for number, name in rows])
+
+
+      def rename(database, number, name):
+          """PUT /members/<id>"""
+          database.execute("UPDATE members SET display_name = ? WHERE id = ?", (name, number))
+          database.commit()
+    migrations/0003-drop-nickname.sql: |
+      ALTER TABLE members DROP COLUMN nickname;
+    test_members.py: |
+      import json
+      import sqlite3
+      import unittest
+
+      from members import members, migrate, rename
+
+
+      class Members(unittest.TestCase):
+          def setUp(self):
+              self.database = sqlite3.connect(":memory:")
+              migrate(self.database)
+              self.database.execute("INSERT INTO members (display_name) VALUES ('Ada')")
+
+          def test_list_and_rename(self):
+              self.assertEqual(json.loads(members(self.database)), [{"id": 1, "name": "Ada"}])
+              rename(self.database, 1, "Grace")
+              self.assertEqual(json.loads(members(self.database)), [{"id": 1, "name": "Grace"}])
+
+          def test_the_old_column_is_gone(self):
+              columns = [row[1] for row in self.database.execute("PRAGMA table_info(members)")]
+              self.assertEqual(columns, ["id", "display_name"])
+
+
+      if __name__ == "__main__":
+          unittest.main()

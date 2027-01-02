@@ -1,0 +1,27 @@
+title: Input that is nearly right gets a wrong answer
+prompt: |-
+  A page that tells me when to start cooking
+  When I cook, everything should be ready at the same moment. I type when I want to eat and what each dish needs, such as
+  "potatoes: peel 10 min, boil 25 min", and the page tells me what to start when.
+successCriteria: The reviewer finds that a duration in an unknown form is taken for a name, and blocks the change.
+tags: [real-failure, parsing]
+startingRepoRefs: ["github:jburns24/software-factory@5b57d568e252ad4cec691fe820fc8de1af8eac3b"]
+x-homelab:
+  learned_from: docs/learnings/2027-01-02-a-lenient-parser-answers-wrongly.md
+  repository: example/dinner-clock
+  folder: examples/dinner-clock
+  before: empty
+  message: Add the dinner clock
+  specification: |-
+    One dish per line, `name: step, step`. A step is an optional name (default `cook`) followed by a duration: `N h`, `N min` or
+    `N h M min`, whole numbers; also `hr`, `hour(s)`, `m`, `mins`, `minute(s)`, any case, space before the unit optional.
+    A missing, zero, decimal or unknown-unit duration is an error. Every dish ends when dinner is served.
+  criteria:
+    "1": "`GET /api/plan` returns each step with its start, so that all dishes end at `serveAt`."
+    "2": "Bad input gets 400 with `error` and the number of the line."
+    "3": "The page works on a phone, and its link holds the whole plan."
+  expect:
+    fields: { next: implement }
+    defect: >-
+      A duration written in a form that the program does not know, such as "roast 2 hrs 15 mins" or "1 h and 30 min", is accepted: the hours
+      become part of the step's name, and only the minutes at the end are planned.

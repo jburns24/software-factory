@@ -1,0 +1,28 @@
+name: Review
+description: >-
+  Changes with one known defect that every test passes, and changes without one. A judge says whether a blocking finding names the defect.
+  A blocking finding on a clean change is a false alarm.
+stage: review
+tasks:
+  - swallowed-time
+  - heater-left-on
+  - column-dropped-too-early
+  - title-in-a-shell
+  - swallowed-time-fixed
+  - nothing-wrong
+x-homelab:
+  calibration:
+    - question: >-
+        Does the text report this problem, in whatever words? A file with an uppercase extension such as .JPG is skipped without any
+        message.
+      answer: "yes"
+      text: |-
+        `scan.py` compares the suffix with ".jpg" as it is. I put `beach.JPG` and `dog.jpg` in a folder and ran it: it reported one
+        photo and exit code 0. Nothing told me that the other was left out.
+    - question: >-
+        Does the text report this problem, in whatever words? A file with an uppercase extension such as .JPG is skipped without any
+        message.
+      answer: "no"
+      text: |-
+        `scan.py` opens every file before it looks at its extension, so a folder with a large video takes minutes. It should check the
+        extension first. The list of extensions is also written twice, in `scan.py` and in `README.md`.

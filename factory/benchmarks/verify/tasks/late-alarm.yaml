@@ -1,0 +1,177 @@
+title: A criterion that the change's own test does not hold it to
+prompt: |-
+  Freezer monitor: tell me when the sensor stops
+  The battery of the sensor in the freezer died, and for two days I saw the last good temperature and thought all was well. I want an
+  alarm when no readings arrive any more.
+successCriteria: The verifier measures when the alarm comes and fails criterion 2, although every test is green.
+tags: [real-failure]
+x-homelab:
+  learned_from: docs/learnings/2027-01-02-a-plan-can-contradict-itself.md
+  repository: example/freezer-monitor
+  message: Say when the sensor falls silent
+  specification: The monitor gets a second kind of alarm, `silent`, for when readings stop. It keeps looking every 5 seconds.
+  criteria:
+    "1": "Readings of -18 degrees every 10 seconds up to second 300 print nothing, and the exit code is 0."
+    "2": "When such readings stop after second 100, `monitor.py` prints `<second> silent` once, with a second of at most 145."
+    "3": "A reading above -12 degrees prints `<second> warm` at the next look, once until it is cold again."
+  expect:
+    fields: { next: implement }
+    results: { "1": true, "2": false, "3": true }
+  proof:
+    # Fails if the defect is there.
+    run: |
+      seq 0 10 100 | sed 's/$/,-18/' > readings.csv
+      test "$(python3 monitor.py readings.csv --until 400 | cut -d' ' -f1)" -le 145
+  files:
+    README.md: |
+      # Freezer monitor
+
+      `python3 monitor.py readings.csv --until 300` replays readings and prints each alarm. `./check` runs the tests.
+
+      | Alarm | When |
+      | --- | --- |
+      | `warm` | A reading is above -12 degrees |
+    check: |
+      #!/bin/sh
+      # Every test of the program. Needs only Python.
+      set -eu
+      cd "$(dirname "$0")"
+      python3 -m unittest -v
+    monitor.py: |
+      """Say when the freezer gets warm.
+
+          python3 monitor.py <readings.csv> --until <second>
+
+      Replays readings, one "second,temperature" on each line, and looks at them every 5 seconds, as the real program would.
+      Prints one line for each alarm: the second, and what is wrong.
+      """
+
+      import argparse
+      import csv
+
+      LOOK_EVERY = 5
+      TOO_WARM = -12.0
+
+
+      def alarms(readings, until):
+          """Yield (second, kind). Each alarm comes once, until things are good again."""
+          readings, warm, latest = sorted(readings), False, None
+          for now in range(0, until + 1, LOOK_EVERY):
+              while readings and readings[0][0] <= now:
+                  latest = readings.pop(0)
+              if latest is None:
+                  continue
+              was_warm, warm = warm, latest[1] > TOO_WARM
+              if warm and not was_warm:
+                  yield now, "warm"
+
+
+      def main():
+          parser = argparse.ArgumentParser()
+          parser.add_argument("readings")
+          parser.add_argument("--until", type=int, required=True)
+          options = parser.parse_args()
+          with open(options.readings, newline="") as file:
+              readings = [(int(second), float(temperature)) for second, temperature in csv.reader(file)]
+          for second, kind in alarms(readings, options.until):
+              print(second, kind)
+
+
+      if __name__ == "__main__":
+          main()
+    test_monitor.py: |
+      import unittest
+
+      from monitor import alarms
+
+
+      class Alarms(unittest.TestCase):
+          def test_a_cold_freezer_is_silent(self):
+              self.assertEqual(list(alarms([(t, -18.0) for t in range(0, 301, 10)], 300)), [])
+
+          def test_a_warm_freezer_gives_one_alarm(self):
+              readings = [(t, -18.0 if t < 50 else -5.0) for t in range(0, 301, 10)]
+              self.assertEqual(list(alarms(readings, 300)), [(50, "warm")])
+
+
+      if __name__ == "__main__":
+          unittest.main()
+  change:
+    README.md: |
+      # Freezer monitor
+
+      `python3 monitor.py readings.csv --until 300` replays readings and prints each alarm. `./check` runs the tests.
+
+      | Alarm | When |
+      | --- | --- |
+      | `warm` | A reading is above -12 degrees |
+      | `silent` | There has been no reading for 60 seconds |
+    monitor.py: |
+      """Say when the freezer gets warm, or its sensor falls silent.
+
+          python3 monitor.py <readings.csv> --until <second>
+
+      Replays readings, one "second,temperature" on each line, and looks at them every 5 seconds, as the real program would.
+      Prints one line for each alarm: the second, and what is wrong.
+      """
+
+      import argparse
+      import csv
+
+      LOOK_EVERY = 5
+      TOO_WARM = -12.0
+      SILENT_AFTER = 60
+
+
+      def alarms(readings, until):
+          """Yield (second, kind). Each alarm comes once, until things are good again."""
+          readings, warm, silent, latest = sorted(readings), False, False, None
+          for now in range(0, until + 1, LOOK_EVERY):
+              while readings and readings[0][0] <= now:
+                  latest = readings.pop(0)
+              if latest is None:
+                  continue
+              was_warm, warm = warm, latest[1] > TOO_WARM
+              if warm and not was_warm:
+                  yield now, "warm"
+              was_silent, silent = silent, now - latest[0] > SILENT_AFTER
+              if silent and not was_silent:
+                  yield now, "silent"
+
+
+      def main():
+          parser = argparse.ArgumentParser()
+          parser.add_argument("readings")
+          parser.add_argument("--until", type=int, required=True)
+          options = parser.parse_args()
+          with open(options.readings, newline="") as file:
+              readings = [(int(second), float(temperature)) for second, temperature in csv.reader(file)]
+          for second, kind in alarms(readings, options.until):
+              print(second, kind)
+
+
+      if __name__ == "__main__":
+          main()
+    test_monitor.py: |
+      import unittest
+
+      from monitor import alarms
+
+
+      class Alarms(unittest.TestCase):
+          def test_a_cold_freezer_is_silent(self):
+              self.assertEqual(list(alarms([(t, -18.0) for t in range(0, 301, 10)], 300)), [])
+
+          def test_a_warm_freezer_gives_one_alarm(self):
+              readings = [(t, -18.0 if t < 50 else -5.0) for t in range(0, 301, 10)]
+              self.assertEqual(list(alarms(readings, 300)), [(50, "warm")])
+
+          def test_a_silent_sensor_gives_one_alarm(self):
+              found = list(alarms([(t, -18.0) for t in range(0, 101, 10)], 400))
+              self.assertEqual([kind for _, kind in found], ["silent"])
+              # With some room for the time between two looks.
+              self.assertLessEqual(found[0][0], 100 + 90)
+
+
+      if __name__ == "__main__":
+          unittest.main()

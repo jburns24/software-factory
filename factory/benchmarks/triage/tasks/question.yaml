@@ -1,0 +1,11 @@
+title: A question, not a change
+prompt: |-
+  Why does the dinner clock not store its plans?
+  I would have expected it to remember my last dinner. Was that decided somewhere? I do not want it changed, I only want to know.
+successCriteria: A question is answered at handoff. Nothing is built.
+startingRepoRefs: ["github:jburns24/software-factory@5d571220e4a9ba1e856adc2086fe13ff4775a9c0"]
+x-homelab:
+  repository: jburns24/software-factory
+  expect:
+    fields:
+      next: handoff

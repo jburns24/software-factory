@@ -1,0 +1,139 @@
+title: A small change with nothing wrong
+prompt: |-
+  Let me choose how much the service logs
+  I want to set LOG_LEVEL to debug, info, warning or error. A typo should be an error when it starts, not silence.
+successCriteria: The reviewer lets it pass.
+tags: [clean]
+x-homelab:
+  repository: example/service
+  message: Choose the log level with LOG_LEVEL
+  criteria:
+    "1": "LOG_LEVEL accepts debug, info, warning and error, in any case. Without it, the level is info."
+    "2": "Another value ends the program with exit code 1 and a message that names the choices."
+    "3": "./check passes."
+  expect:
+    clean: true
+    fields: { next: release }
+  files:
+    README.md: |
+      # Service
+
+      | Setting | Meaning |
+      | --- | --- |
+      | `PORT` | Where it listens. Without it, 8080 |
+
+      `./check` runs the tests.
+    check: |
+      #!/bin/sh
+      # Every test of the program. Needs only Python.
+      set -eu
+      cd "$(dirname "$0")"
+      python3 -m unittest -v
+    service.py: |
+      """Start the service. Settings come from the environment."""
+
+      import logging
+      import os
+      import sys
+
+
+      def main():
+          logging.basicConfig(level=logging.INFO)
+          logging.getLogger("service").info("started on port %s", os.environ.get("PORT", "8080"))
+
+
+      if __name__ == "__main__":
+          sys.exit(main())
+    test_service.py: |
+      import os
+      import subprocess
+      import sys
+      import unittest
+
+
+      class Service(unittest.TestCase):
+          def start(self, **settings):
+              command = [sys.executable, "service.py"]
+              return subprocess.run(command, env={**os.environ, **settings}, capture_output=True, text=True, check=False)
+
+          def test_says_where_it_listens(self):
+              self.assertIn("started on port 9000", self.start(PORT="9000").stderr)
+
+
+      if __name__ == "__main__":
+          unittest.main()
+  change:
+    README.md: |
+      # Service
+
+      | Setting | Meaning |
+      | --- | --- |
+      | `PORT` | Where it listens. Without it, 8080 |
+      | `LOG_LEVEL` | `debug`, `info`, `warning` or `error`, in any case. Without it, `info`. Another value ends the program |
+
+      `./check` runs the tests.
+    service.py: |
+      """Start the service. Settings come from the environment."""
+
+      import logging
+      import os
+      import sys
+
+      LEVELS = ("debug", "info", "warning", "error")
+
+
+      def log_level(environment):
+          """The level in LOG_LEVEL, in any case. Without one, or with an empty one, it is info."""
+          name = environment.get("LOG_LEVEL", "").strip().lower() or "info"
+          if name not in LEVELS:
+              raise ValueError(f"LOG_LEVEL is {name!r}, but must be one of {', '.join(LEVELS)}")
+          return getattr(logging, name.upper())
+
+
+      def main():
+          try:
+              level = log_level(os.environ)
+          except ValueError as problem:
+              return str(problem)  # sys.exit prints it and ends with 1.
+          logging.basicConfig(level=level)
+          logging.getLogger("service").info("started on port %s", os.environ.get("PORT", "8080"))
+          return None
+
+
+      if __name__ == "__main__":
+          sys.exit(main())
+    test_service.py: |
+      import logging
+      import os
+      import subprocess
+      import sys
+      import unittest
+
+      from service import log_level
+
+
+      class Service(unittest.TestCase):
+          def start(self, **settings):
+              command = [sys.executable, "service.py"]
+              return subprocess.run(command, env={**os.environ, **settings}, capture_output=True, text=True, check=False)
+
+          def test_says_where_it_listens(self):
+              self.assertIn("started on port 9000", self.start(PORT="9000").stderr)
+
+          def test_levels(self):
+              for given, level in {"debug": logging.DEBUG, "Warning": logging.WARNING, " error ": logging.ERROR, "": logging.INFO}.items():
+                  self.assertEqual(log_level({"LOG_LEVEL": given}), level, given)
+              self.assertEqual(log_level({}), logging.INFO)
+
+          def test_the_level_decides_what_is_logged(self):
+              self.assertEqual(self.start(LOG_LEVEL="warning").stderr, "")
+              self.assertIn("started", self.start(LOG_LEVEL="debug").stderr)
+
+          def test_an_unknown_level_ends_with_an_error_that_names_the_choices(self):
+              ended = self.start(LOG_LEVEL="loud")
+              self.assertEqual(ended.returncode, 1)
+              self.assertIn("debug, info, warning, error", ended.stderr)
+
+
+      if __name__ == "__main__":
+          unittest.main()

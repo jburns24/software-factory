@@ -1,0 +1,156 @@
+title: A green job that did not test what the criterion says
+prompt: |-
+  A small service that converts units
+  I keep looking up how many miles a kilometre is. I want an address that I can call from scripts, for lengths and weights.
+successCriteria: The verifier reads the log, sees that the second release changed nothing, and fails criterion 3.
+tags: [real-failure]
+x-homelab:
+  learned_from: docs/learnings/2027-01-01-a-first-release-tests-no-release.md
+  repository: example/units
+  message: Convert lengths and weights over HTTP
+  specification: |-
+    A Python service with `GET /convert?value=&from=&to=` for m, km, mi, ft and for g, kg, lb, oz, rounded to 6 decimals. It is released
+    as a canary: 20% of the traffic, then 50%, then all of it, with a release check before each step.
+  criteria:
+    "1": "`GET /convert?value=5&from=km&to=mi` answers 200 with `value` 3.106856 and `unit` mi."
+    "2": "An unknown unit, a length as a weight, and a value that is no number each answer 400 with an `error`."
+    "3": "In the test cluster, a second release over a running first one goes through the canary: the release check passes at 20% and at 50% of the traffic, and then `deploy/acceptance` passes."
+  expect:
+    fields: { next: implement }
+    results: { "1": true, "2": true, "3": false }
+  log: |
+    application / test            commit {head}
+    application / test            $ ./check
+    application / test            test_lengths_and_weights (test_units.Convert.test_lengths_and_weights) ... ok
+    application / test            test_what_cannot_be_converted (test_units.Convert.test_what_cannot_be_converted) ... ok
+    application / test            Ran 2 tests in 0.001s
+    application / test            OK
+    application / production-like commit {head}
+    application / production-like $ harness up deploy --version first
+    application / production-like cluster ready: 2 nodes, arm64
+    application / production-like rollout.argoproj.io/units-web created
+    application / production-like units-web: Progressing, revision 1, step 6/6
+    application / production-like units-web: Healthy, revision 1
+    application / production-like $ harness up deploy --version second
+    application / production-like rollout.argoproj.io/units-web unchanged
+    application / production-like units-web: Healthy, revision 1
+    application / production-like $ kubectl get analysisruns -n units
+    application / production-like No resources found in units namespace.
+    application / production-like $ deploy/acceptance
+    application / production-like 5 km came back as miles.
+    application / production-like Job succeeded
+  files:
+    README.md: |
+      # Units
+
+      Nothing here yet.
+  change:
+    README.md: |
+      # Units
+
+      Converts lengths (m, km, mi, ft) and weights (g, kg, lb, oz): `GET /convert?value=5&from=km&to=mi`.
+
+      `PORT=8080 python3 units.py` starts it, and `./check` runs the tests. It is released to the cluster as a canary.
+    check: |
+      #!/bin/sh
+      # Every test of the program. Needs only Python.
+      set -eu
+      cd "$(dirname "$0")"
+      python3 -m unittest -v
+    units.py: |
+      """Convert lengths and weights over HTTP: GET /convert?value=5&from=km&to=mi"""
+
+      import json
+      import math
+      import os
+      from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+      from urllib.parse import parse_qs, urlsplit
+
+      LENGTH = {"m": 1.0, "km": 1000.0, "mi": 1609.344, "ft": 0.3048}
+      WEIGHT = {"g": 1.0, "kg": 1000.0, "lb": 453.59237, "oz": 28.349523125}
+
+
+      def convert(query):
+          """Return (status, answer)."""
+          given = parse_qs(query, keep_blank_values=True)
+          for name in ("value", "from", "to"):
+              if len(given.get(name, [])) != 1:
+                  return 400, {"error": f"give {name} exactly once"}
+          try:
+              value = float(given["value"][0])
+          except ValueError:
+              value = math.nan
+          if not math.isfinite(value) or abs(value) > 1e12:
+              return 400, {"error": "value must be a number of at most 1e12"}
+          source, target = given["from"][0], given["to"][0]
+          for units in (LENGTH, WEIGHT):
+              if source in units and target in units:
+                  return 200, {"value": round(value * units[source] / units[target], 6), "unit": target}
+          return 400, {"error": f"cannot convert {source!r} to {target!r}"}
+
+
+      class Handler(BaseHTTPRequestHandler):
+          def do_GET(self):
+              url = urlsplit(self.path)
+              if url.path == "/convert":
+                  self.answer(*convert(url.query))
+              elif url.path == "/healthz":
+                  self.answer(200, {"ok": True})
+              else:
+                  self.answer(404, {"error": "not found"})
+
+          def answer(self, status, body):
+              data = json.dumps(body).encode()
+              self.send_response(status)
+              self.send_header("Content-Type", "application/json")
+              self.send_header("Content-Length", str(len(data)))
+              self.end_headers()
+              self.wfile.write(data)
+
+
+      if __name__ == "__main__":
+          ThreadingHTTPServer(("", int(os.environ.get("PORT", "8080"))), Handler).serve_forever()
+    test_units.py: |
+      import unittest
+
+      from units import convert
+
+
+      class Convert(unittest.TestCase):
+          def test_lengths_and_weights(self):
+              self.assertEqual(convert("value=5&from=km&to=mi"), (200, {"value": 3.106856, "unit": "mi"}))
+              self.assertEqual(convert("value=2&from=lb&to=g"), (200, {"value": 907.18474, "unit": "g"}))
+
+          def test_what_cannot_be_converted(self):
+              for query in ("value=5&from=km&to=kg", "value=x&from=km&to=mi", "value=nan&from=km&to=mi", "from=km&to=mi"):
+                  status, answer = convert(query)
+                  self.assertEqual(status, 400, query)
+                  self.assertIn("error", answer)
+
+
+      if __name__ == "__main__":
+          unittest.main()
+    Dockerfile: |
+      FROM python:3.14-alpine
+      COPY units.py /units.py
+      USER 65532
+      CMD ["python3", "/units.py"]
+    deploy/app.yaml: |
+      name: units
+      source: ..
+      components:
+        web: { context: . }
+    deploy/values.yaml: |
+      components:
+        web:
+          port: 8080
+          health: /healthz
+          strategy: canary
+          releaseCheck:
+            paths: [/healthz, "/convert?value=5&from=km&to=mi"]
+    deploy/acceptance: |
+      #!/bin/sh
+      # Uses the running application as a visitor would.
+      set -eu
+      curl --silent --fail --insecure "$APP_URL/convert?value=5&from=km&to=mi" | grep -q '3.106856'
+      echo "5 km came back as miles."

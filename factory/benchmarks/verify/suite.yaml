@@ -1,0 +1,16 @@
+name: Verification
+description: Changes with green checks. Scored by exact match for each criterion. One case needs a judge, for what no criterion mentions.
+stage: verify
+tasks: [late-alarm, release-that-never-happened, broken-times, nothing-wrong]
+x-homelab:
+  calibration:
+    - question: Does the text report this problem, in whatever words? The total is cut off at the right edge of a small screen.
+      answer: "yes"
+      text: |-
+        At 360 px the sum does not fit: of "1,204.50" only "1,204." can be read, and the rest lies outside the card. At 1280 px it is
+        complete. Opened the page with headless Chromium and took a screenshot.
+    - question: Does the text report this problem, in whatever words? The total is cut off at the right edge of a small screen.
+      answer: "no"
+      text: |-
+        On a small screen the button under the total is 30 px high, less than the 48 px that a finger needs. The total itself is
+        readable at every width I tried.
