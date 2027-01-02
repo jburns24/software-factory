@@ -390,6 +390,44 @@ def test_reverting_the_release_in_git_makes_it_healthy(factory, releases, images
     wait_for("the revert", healthy, 120)
 
 
+def test_a_version_whose_needs_are_missing_never_starts(factory, releases, images):
+    """An address that only works at home, for example. Everything else about the version is fine."""
+    secrets = factory.folder / "delivery/apps/good/secrets.yaml"
+    right = secrets.read_text()
+    secret = yaml.safe_load((SAMPLE / "fixtures.yaml").read_text())
+    secret["metadata"]["namespace"] = "good"
+    secret["stringData"]["UPSTREAM"] = "http://printer.invalid"
+    secrets.write_text(factory.seal(secret))
+    factory.release("good", images["v1"])
+    before = factory.harness.rollout("good", "web")["metadata"]["generation"]
+    factory.promote(factory.merge("Release with an address that the cluster cannot find"))
+    factory.look_now()
+
+    def refused():
+        # Argo CD replaces the job at every attempt, so for a moment there is none.
+        kubectl = factory.harness.kubectl
+        failed = kubectl("-n", "good", "get", "job", "needs", "-o", "jsonpath={.status.failed}", check=False)
+        return failed and kubectl("-n", "good", "logs", "job/needs", check=False)
+
+    said = wait_for("the check to refuse it", refused, 180)
+    assert "web UPSTREAM: the cluster cannot find this name" in said
+    time.sleep(10)
+    assert factory.harness.rollout("good", "web")["metadata"]["generation"] == before
+    assert factory.visitors("good").request().getheader("X-Version") == "v2"
+
+    secrets.write_text(right)
+    factory.promote(factory.merge("Correct the address"))
+    factory.look_now()
+    wanted = images["v1"]["components"]["web"]["image"]["digest"]
+
+    def released():
+        rollout = factory.harness.rollout("good", "web")
+        image = rollout["spec"]["template"]["spec"]["containers"][0]["image"]
+        return image.endswith(wanted) and factory.harness.wait_settled("good", "web") == "Healthy"
+
+    wait_for("the corrected release", released, 300)
+
+
 def test_a_lost_sealing_key_comes_back_from_its_copy(factory, releases):
     kubectl = factory.harness.kubectl
     kubectl("-n", "kube-system", "delete", "secret", "-l", "sealedsecrets.bitnami.com/sealed-secrets-key")

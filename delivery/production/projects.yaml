@@ -27,6 +27,7 @@ spec:
     - { group: "", kind: Service }
     - { group: argoproj.io, kind: AnalysisTemplate }
     - { group: argoproj.io, kind: Rollout }
+    - { group: batch, kind: Job }
     - { group: bitnami.com, kind: SealedSecret }
     - { group: networking.k8s.io, kind: NetworkPolicy }
     - { group: policy, kind: PodDisruptionBudget }
