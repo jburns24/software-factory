@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page design specimen</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <!-- An invented watering controller. It shows every part of page.css in a place where it makes sense. -->
+  <header class="bar fixed">
+    <h1>Greenhouse</h1>
+    <button type="button" class="danger">Close all valves</button>
+  </header>
+  <main>
+    <div class="columns">
+      <section class="card" aria-labelledby="now">
+        <div class="row"><span class="state good">Watering</span></div>
+        <h2 id="now" class="headline">Tomatoes, 6 minutes left</h2>
+        <p class="value main">70 %</p>
+        <progress value="14" max="20" aria-label="Watering progress">14 of 20 minutes</progress>
+        <dl class="stats">
+          <div class="stat"><dt>Soil moisture</dt><dd><span class="value">41 %</span><br><span class="muted">aim: 55 %</span></dd></div>
+          <div class="stat"><dt>Water used</dt><dd><span class="value">23 L</span><br><span class="muted">usual: 30 L</span></dd></div>
+        </dl>
+        <div class="row">
+          <button type="button" class="primary">Pause</button>
+          <button type="button" class="danger-quiet">Stop this bed</button>
+        </div>
+      </section>
+      <div class="stack">
+        <p class="notice warn" role="status">The sensor in bed 3 last answered 2 hours ago. Check its battery.</p>
+        <section class="card" aria-labelledby="beds">
+          <h2 id="beds">Next up</h2>
+          <ul class="list">
+            <li><div><h3>Peppers</h3><p class="muted">19:30, 12 minutes</p></div><button type="button">Water now</button></li>
+            <li><div><h3>Basil and the other herbs by the door</h3><p class="muted">20:00, 5 minutes</p></div><button type="button">Water now</button></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+    <div class="columns">
+      <section class="card" aria-labelledby="add">
+        <h2 id="add">Add a watering</h2>
+        <form class="stack">
+          <label>Bed <select><option>Tomatoes</option><option>Peppers</option></select></label>
+          <div class="row">
+            <label>Start <input type="time" value="07:30"></label>
+            <label>Minutes <input type="number" value="10" min="1" max="60" inputmode="numeric"></label>
+          </div>
+          <label>Photo of the bed <input type="file"></label>
+          <label class="inline"><input type="checkbox" checked> Skip it when it rains</label>
+          <div class="row"><button type="button">Add to the plan</button></div>
+        </form>
+      </section>
+      <section class="card" aria-labelledby="log">
+        <h2 id="log">Problems</h2>
+        <p class="empty">Nothing went wrong this week.</p>
+        <details><summary>Maintenance</summary><div class="row"><button type="button">Test the valves</button><button type="button" disabled>Update</button></div></details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

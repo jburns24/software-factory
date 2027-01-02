@@ -8,6 +8,10 @@ Open an issue in the repository that should change, and say what you want in you
 A good request says who uses the thing and for what, what it has to work with, and what would make it useless. It does not have to
 say how to build it. The factory fills gaps with ordinary choices and names them in the specification.
 
+If the thing can do harm, say what worries you and who is nearby. The factory looks for [hazards](../../factory/skills/hazards/SKILL.md)
+itself, and asks you before it builds if nothing protects against one. Say so too if a page has to look a certain way. Otherwise it
+follows [the page standard](../../factory/skills/page-design/SKILL.md).
+
 Keep private details out of a request in a public repository. Put the request in the application's own private repository instead.
 
 Expect a few hours for a small application, and nothing for you to do until the end unless the factory asks. Most of the time goes

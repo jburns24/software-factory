@@ -50,9 +50,15 @@ FIELDS = {
         "repositories": 'list of "owner/name" that will change',
         "references": 'only if the request builds on them: list of "owner/name" to read and never change',
         "criteria": 'only when you go straight to implement: list of {"id": "1", "text": "..."}',
+        "no_hazards": "only when you go straight to implement: why the change cannot hurt, damage, lose, spend or expose",
     },
     "spec": {
         "criteria": 'list of {"id": "1", "text": "..."}, the acceptance criteria',
+        "hazards": (
+            'list of {"hazard": "cause, failure and harm", "criteria": ["7"]}, with the criteria that prove the protection.'
+            ' Where nothing protects: {"hazard": "...", "unprotected": "what you looked at and what remains"}'
+        ),
+        "no_hazards": "only if that list is empty: why the finished thing cannot hurt, damage, lose, spend or expose",
         "owner_decision": "only when the design_signoff gate opens: the question for the owner",
     },
     "implement": {"pulls": "list of pull request URLs, all that belong to this request"},
@@ -62,7 +68,8 @@ FIELDS = {
     },
     "review": {
         "commits": '{"<pull request URL>": "<full SHA of the commit you read>"}',
-        "findings": 'list of {"severity": "blocking" or "advice", "text": "..."}, empty if there are none',
+        "findings": 'list of {"severity": "blocking" or "advice", "text": "..."}, empty if there are none.'
+        ' Add "hazard": true to a blocking one that names a hazard without a criterion',
     },
     "release": {"outcome": "merged, or ready when the owner has to merge"},
     "handoff": {"outcome": "shipped, ready, rolled back, answered or stopped"},
@@ -289,11 +296,37 @@ def need_criteria(result: dict) -> None:
         raise Refused("criterion ids must be unique")
 
 
-def after_attempt(run: Run, config: dict, good: bool, stage: str, target: str) -> None:
+def need_hazards(result: dict) -> None:
+    """Each hazard is proven by a criterion, or the owner decides about it before anything is built."""
+    hazards = result.get("hazards")
+    if not isinstance(hazards, list):
+        raise Refused("the result needs 'hazards': list")
+    if not hazards:
+        need(result, "no_hazards", str)
+    known = {str(c["id"]) for c in result["criteria"]}
+    for hazard in hazards:
+        if not isinstance(hazard, dict) or not hazard.get("hazard"):
+            raise Refused("each hazard needs a 'hazard': cause, failure and harm")
+        if hazard.get("unprotected"):
+            if not result.get("owner_decision"):
+                raise Refused(
+                    f"nothing protects against {hazard['hazard']!r}. Ask the owner in 'owner_decision'"
+                )
+            continue
+        proof = hazard.get("criteria")
+        if not isinstance(proof, list) or not proof or not {str(c) for c in proof} <= known:
+            raise Refused(
+                f"{hazard['hazard']!r} needs 'criteria': ids of the criteria that prove the protection"
+            )
+
+
+def after_attempt(
+    run: Run, config: dict, good: bool, stage: str, target: str, back: str = "implement"
+) -> None:
     """Good work moves on, bad work goes back, and nothing goes back forever."""
     limit = config["x-homelab"]["budgets"]["maxReviewRounds"]
     onward = {"verify": "review", "review": "release"}[stage]
-    wanted = onward if good else ("implement" if run.rounds < limit else "handoff")
+    wanted = onward if good else (back if run.rounds < limit else "handoff")
     if target != wanted:
         raise Refused(
             f"after this {stage}, the next stage is {wanted!r}, not {target!r}. Rounds so far: {run.rounds} of {limit}"
@@ -324,8 +357,10 @@ def judge(github, run: Run, result: dict, config: dict) -> dict:
             raise Refused("write each repository as owner/name")
         if target == "implement":
             need_criteria(result)
+            need(result, "no_hazards", str)
     if stage == "spec":
         need_criteria(result)
+        need_hazards(result)
     if stage == "implement" and target != "handoff":
         allowed = run.last("triage", "repositories")
         for url in need(result, "pulls", list):
@@ -353,7 +388,10 @@ def judge(github, run: Run, result: dict, config: dict) -> dict:
             raise Refused("the result needs 'findings': list")
         if any(f.get("severity") not in ("blocking", "advice") or not f.get("text") for f in findings):
             raise Refused("each finding needs a 'text' and a 'severity' of blocking or advice")
-        after_attempt(run, config, all(f["severity"] == "advice" for f in findings), stage, target)
+        blocking = [f for f in findings if f["severity"] == "blocking"]
+        # A hazard that the plan missed becomes a criterion first, so that the next verifier proves it.
+        back = "spec" if any(f.get("hazard") is True for f in blocking) else "implement"
+        after_attempt(run, config, not blocking, stage, target, back)
     if stage == "release" and target == "handoff":
         states = [pull_state(github, url) for url in run.pulls]
         outcome = need(result, "outcome", str)
@@ -424,6 +462,17 @@ def render_step(step: dict) -> str:
             "",
             *(f"- **{c['id']}:** {c['text']}" for c in result["criteria"]),
         ]
+    if result.get("hazards"):
+        lines += ["", "**Hazards**", ""]
+        for h in result["hazards"]:
+            proof = (
+                f"not protected: {h['unprotected']}"
+                if h.get("unprotected")
+                else f"proven by {', '.join(map(str, h['criteria']))}"
+            )
+            lines.append(f"- {h['hazard']} ({proof})")
+    elif result.get("no_hazards"):
+        lines += ["", f"**No hazards:** {result['no_hazards']}"]
     if result.get("pulls"):
         lines += ["", *(f"- {url}" for url in result["pulls"])]
     if result.get("results"):
@@ -504,6 +553,12 @@ def prompt(run: Run, config: dict, result_file: Path, branch: str | None) -> str
         parts[-1] += (
             f"\n- What an application repository needs: `{ROOT / 'docs/runbooks/build-an-application.md'}`"
         )
+    if name in ("spec", "implement", "verify", "review"):
+        parts[-1] += f"\n- How to find and prove hazards: `{ROOT / 'factory/skills/hazards/SKILL.md'}`"
+        parts[-1] += (
+            "\n- The standard for what people look at, if the change has any:"
+            f" `{ROOT / 'factory/skills/page-design/SKILL.md'}`"
+        )
     parts[-1] += (
         "\n\nWork only from this page and from those repositories. Do not use project memory, other conversations or"
         "\nother repositories of the owner, even when they look helpful: this run has to be reproducible without them."
@@ -520,7 +575,7 @@ def prompt(run: Run, config: dict, result_file: Path, branch: str | None) -> str
         facts = {k: v for k, v in step["result"].items() if k not in ("summary", "next")}
         text = f"{step['result'].get('summary', '')}\n\n{json.dumps(facts, indent=2, ensure_ascii=False)}"
         parts.append(f"# What {step['stage']} found\n\n{fence(text)}")
-    if name in ("implement", "verify", "review", "release") and run.pulls:
+    if name in ("spec", "implement", "verify", "review", "release") and run.pulls:
         parts.append("# Pull requests\n\n" + "\n".join(f"- {url}" for url in run.pulls))
     for gate, rule in stage.get("gates", {}).items():
         parts.append(f"# Gate: {gate}\n\nOpens when: {rule['when']}")

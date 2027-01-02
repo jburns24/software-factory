@@ -151,7 +151,7 @@ def test_missing_factory_file(root):
 
 
 def test_symlinks_are_rejected(root):
-    (root / "skills").mkdir()
+    (root / "skills").mkdir(exist_ok=True)
     (root / "skills/link.md").symlink_to(root / "factory.yaml")
     assert any("symlinks" in message for _, message in check(root))
 

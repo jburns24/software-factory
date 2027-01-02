@@ -21,3 +21,4 @@ status to `Superseded by NNNN`. Adding what experience later proved right or wro
 | [0012](0012-a-program-moves-the-work.md) | Let a program move the work, and agents do it | Accepted |
 | [0013](0013-a-link-carries-the-plan.md) | Share without storing, by putting the inputs in the link | Accepted |
 | [0014](0014-check-the-surroundings.md) | Let an application declare what it needs, and check that where it runs | Accepted |
+| [0015](0015-hazards-and-looks-are-criteria.md) | Plan for hazards and for looks, and verify both | Accepted |
