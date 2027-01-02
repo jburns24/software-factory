@@ -35,6 +35,23 @@ A canary catches faults that appear only after a while. Blue-green does not: aft
 - A canary needs a route of its own. Give an API its own `paths` instead of calling it through another component: calls inside the
   cluster skip the shares and always reach the old version until the end.
 
+## What an application needs
+
+List each variable that holds an address which the component calls. Before every release, the cluster tries each one with the DNS and
+the network that the new version gets. If one fails, the old version stays.
+
+```yaml
+env: { API_URL: "https://api.example.com" }
+secrets: [shop-env]
+needs:
+  - { variable: API_URL }
+  - { variable: DATABASE_URL, secret: shop-env }               # The Secret that holds it, if env does not.
+  - { variable: DEVICE_URL, secret: shop-env, mayBeOff: true } # Its name must be found, but it need not answer.
+```
+
+A value is a URL, or a host and a port. The application's workflow fails on a name that it looked up and did not declare. Its own
+components and the telemetry gateway need no entry. [What else is checked, and when](../../../docs/runbooks/live-only-problems.md).
+
 ## Telemetry
 
 Requests, errors and response times of every route are measured without the application doing anything. For more, use an

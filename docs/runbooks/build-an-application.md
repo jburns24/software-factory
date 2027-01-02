@@ -60,7 +60,9 @@ Only the second of the two releases goes through the release strategy, because a
 criterion about the release check is therefore about the second one.
 
 Anything outside the cluster that the application talks to, such as an identity provider or a device, needs a stand-in that the test
-can start. Real credentials are never in a repository or a test.
+can start. Real credentials are never in a repository or a test. List the variable that holds its address in
+[`needs`](../../platform/charts/web-service/README.md#what-an-application-needs). The workflow fails if the application
+looks up a name that is not listed, and production tries the real address before each release.
 
 ## A program outside the cluster
 

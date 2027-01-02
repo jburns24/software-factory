@@ -90,7 +90,7 @@ jobs:
       - name: Test the chart
         run: uv run --locked pytest -q -m golden_path tests/golden_path/test_web_service_chart.py
       - name: Release good and bad versions in a cluster like production
-        run: uv run --locked pytest -v -m golden_path tests/golden_path/test_golden_path.py --durations=5
+        run: uv run --locked pytest -v -m golden_path tests/golden_path/test_golden_path.py tests/golden_path/test_needs.py --durations=5
       - name: Send telemetry to a stand-in for Grafana Cloud, and judge what arrives
         if: ${{ !cancelled() }}
         run: uv run --locked pytest -v -m golden_path tests/telemetry --durations=3
