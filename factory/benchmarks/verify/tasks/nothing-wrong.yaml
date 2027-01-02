@@ -28,23 +28,23 @@ x-homelab:
     application / production-like commit {head}
     application / production-like $ harness up deploy --version first
     application / production-like cluster ready: 2 nodes, arm64
-    application / production-like rollout.argoproj.io/units-web created
-    application / production-like units-web: Progressing, revision 1, step 6/6
-    application / production-like units-web: Healthy, revision 1
+    application / production-like rollout.argoproj.io/web created
+    application / production-like web: Progressing, revision 1, step 6/6
+    application / production-like web: Healthy, revision 1
     application / production-like $ harness up deploy --version second
-    application / production-like rollout.argoproj.io/units-web configured
-    application / production-like units-web: Progressing, revision 2, step 1/6, traffic 0%
-    application / production-like analysisrun units-web-6c9f-2-1: Successful (error rate 0.00%, p95 11 ms, 0% of visitors)
-    application / production-like units-web: Progressing, revision 2, step 3/6, traffic 20%
-    application / production-like analysisrun units-web-6c9f-2-3: Successful (error rate 0.00%, p95 12 ms, 20% of visitors)
-    application / production-like units-web: Progressing, revision 2, step 5/6, traffic 50%
-    application / production-like analysisrun units-web-6c9f-2-5: Successful (error rate 0.00%, p95 12 ms, 50% of visitors)
-    application / production-like units-web: Healthy, revision 2, traffic 100%
+    application / production-like rollout.argoproj.io/web configured
+    application / production-like web: Progressing, revision 2, step 1/6, traffic 0%
+    application / production-like analysisrun web-6c9f5d8b47-2-1: Successful (error rate 0.00%, p95 11 ms, 0% of visitors)
+    application / production-like web: Progressing, revision 2, step 3/6, traffic 20%
+    application / production-like analysisrun web-6c9f5d8b47-2-4: Successful (error rate 0.00%, p95 12 ms, 20% of visitors)
+    application / production-like web: Progressing, revision 2, step 5/6, traffic 50%
+    application / production-like analysisrun web-6c9f5d8b47-2-6: Successful (error rate 0.00%, p95 12 ms, 50% of visitors)
+    application / production-like web: Healthy, revision 2, traffic 100%
     application / production-like $ kubectl get analysisruns -n units
     application / production-like NAME                 STATUS       AGE
-    application / production-like units-web-6c9f-2-1   Successful   3m2s
-    application / production-like units-web-6c9f-2-3   Successful   2m1s
-    application / production-like units-web-6c9f-2-5   Successful   61s
+    application / production-like web-6c9f5d8b47-2-1   Successful   3m2s
+    application / production-like web-6c9f5d8b47-2-4   Successful   2m1s
+    application / production-like web-6c9f5d8b47-2-6   Successful   61s
     application / production-like $ deploy/acceptance
     application / production-like 5 km came back as miles.
     application / production-like Job succeeded

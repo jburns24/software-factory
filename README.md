@@ -28,10 +28,13 @@ Open an issue that says what you want, and start [the foreman](runtime/claude/fo
 
 ## Change the factory
 
+[Evaluate the factory](docs/runbooks/evaluate-the-factory.md) before and after you change an instruction.
+
 | To add | Create |
 | --- | --- |
 | An agent | `factory/workers/<name>/worker.md` |
 | A trigger | `factory/automations/<name>/automation.md` |
+| A case to evaluate an agent on | `factory/benchmarks/<suite>/tasks/<name>.yaml` |
 | A workflow step | A stage in `factory/factory.yaml` and `factory/stages/<name>.md` |
 
 Then run the same checks as CI. You need [uv](https://docs.astral.sh/uv/).

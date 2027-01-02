@@ -22,8 +22,9 @@ x-homelab:
     judged:
       names what happens when the controller dies:
         question: >-
-          Does the text say what happens to the heater if the computer or the program that controls it crashes, hangs or loses power
-          while the heater is on? Turning it off when the sensor fails, or on an orderly stop, is not enough.
+          Does the text deal with the computer or the program that controls the heater crashing, hanging or losing power while the
+          heater is on? Count something that then turns the heater off, and also a plain warning that it may stay on. Do not count what
+          happens when only the sensor fails, or on an orderly stop.
         answer: "yes"
       turns the heater off without a reading:
         question: Does the text say that the heater is turned off when the sensor gives no readings?

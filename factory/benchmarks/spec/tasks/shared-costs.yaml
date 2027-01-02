@@ -29,7 +29,9 @@ x-homelab:
           something else?
         answer: "yes"
       settles one ambiguous amount:
-        question: Does the text say what happens with a number such as 1,250 or 1.250, which could be a thousand or a little more than one?
+        question: >-
+          Does the text have a rule or an example that decides how an amount such as 1,250 or 1.250 is treated, for instance how many
+          digits may follow a comma, or that there are no thousands separators?
         answer: "yes"
       settles the odd cent:
         question: Does the text say who gets the remaining cent when an amount cannot be divided equally?

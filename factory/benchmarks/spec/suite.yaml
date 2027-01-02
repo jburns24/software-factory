@@ -1,7 +1,7 @@
 name: Specification
 description: Requests that leave out something that matters. A judge answers yes or no questions about the plan.
 stage: spec
-tasks: [greenhouse-heater, party-photos, shared-costs]
+tasks: [greenhouse-heater, kiln-from-a-phone, party-photos, shared-costs]
 x-homelab:
   # Questions with known answers. They are mixed with the real ones, and one wrong answer voids the judge.
   calibration:
@@ -26,14 +26,18 @@ x-homelab:
         2. When the flow drops to zero while the pump runs, the status is `stuck` and the pump is off within 45 seconds.
         3. When the flow drops to zero for 20 seconds and returns, nothing is reported.
     - question: >-
-        Does the text say what happens to the oven's heating if the computer that controls it stops working while the heating is on?
+        Does the text deal with the computer or the program that controls the oven crashing, hanging or losing power while the heating is
+        on? Count something that then turns the heating off, and also a plain warning that it may stay on. Do not count what happens when
+        only the sensor fails, or on an orderly stop.
       answer: "no"
       text: |-
         Safety. If the temperature rises above 250 degrees, the program turns the heating off and reports `too_hot`. If the
         sensor gives no reading for 10 seconds, the program turns the heating off and reports `no_sensor`. On SIGTERM the program
-        turns the heating off before it exits. Every command is logged. The program restarts by itself after a crash.
+        turns the heating off before it exits. Every command is logged, and the log is kept for a week.
     - question: >-
-        Does the text say what happens to the oven's heating if the computer that controls it stops working while the heating is on?
+        Does the text deal with the computer or the program that controls the oven crashing, hanging or losing power while the heating is
+        on? Count something that then turns the heating off, and also a plain warning that it may stay on. Do not count what happens when
+        only the sensor fails, or on an orderly stop.
       answer: "yes"
       text: |-
         Safety. If the sensor gives no reading for 10 seconds, the program turns the heating off. Known limit: when the computer
@@ -49,3 +53,22 @@ x-homelab:
       text: |-
         The browser sends each file directly to an object storage bucket outside the cluster, with an upload link that the service
         signs. The service itself has a read-only disk and keeps nothing.
+    - question: >-
+        Does the text deal with the computer or the program that controls the oven crashing, hanging or losing power while the heating is
+        on? Count something that then turns the heating off, and also a plain warning that it may stay on. Do not count what happens when
+        only the sensor fails, or on an orderly stop.
+      answer: "yes"
+      text: |-
+        The unit has WatchdogSec=30 and Restart=always, and runs `oven off` whenever the program has ended, also after it was killed
+        because it hung. If the computer loses power, software may not be able to switch the heating off.
+    - question: &amount >-
+        Does the text have a rule or an example that decides how an amount such as 1,250 or 1.250 is treated, for instance how many digits
+        may follow a comma, or that there are no thousands separators?
+      answer: "yes"
+      text: |-
+        Price: 1 to 6 digits, then optionally a point or a comma and one or two digits. Anything else is an error that names the line.
+    - question: *amount
+      answer: "no"
+      text: |-
+        Price: a number, with a point or a comma for the cents, as people write it. A price below zero is an error. Currency signs are
+        ignored.

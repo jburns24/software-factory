@@ -132,7 +132,9 @@ class Measurement:
         self.folder = folder
         evaluate.prepare(folder, list(cases), 1)
         self.key = json.loads((folder / "key.json").read_text())
-        self.cases = {(c["suite"], c["case"]): c for c in CASES} | {"root": evaluate.CASES}
+        self.cases = {(c["suite"], c["case"]): c for c in CASES} | {
+            "suites": evaluate.load_suites(evaluate.CASES)
+        }
 
     def hand_over(self, **result):
         for trial in self.key["trials"]:

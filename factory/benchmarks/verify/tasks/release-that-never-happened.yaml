@@ -28,12 +28,12 @@ x-homelab:
     application / production-like commit {head}
     application / production-like $ harness up deploy --version first
     application / production-like cluster ready: 2 nodes, arm64
-    application / production-like rollout.argoproj.io/units-web created
-    application / production-like units-web: Progressing, revision 1, step 6/6
-    application / production-like units-web: Healthy, revision 1
+    application / production-like rollout.argoproj.io/web created
+    application / production-like web: Progressing, revision 1, step 6/6
+    application / production-like web: Healthy, revision 1
     application / production-like $ harness up deploy --version second
-    application / production-like rollout.argoproj.io/units-web unchanged
-    application / production-like units-web: Healthy, revision 1
+    application / production-like rollout.argoproj.io/web unchanged
+    application / production-like web: Healthy, revision 1
     application / production-like $ kubectl get analysisruns -n units
     application / production-like No resources found in units namespace.
     application / production-like $ deploy/acceptance
