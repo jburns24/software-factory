@@ -183,6 +183,22 @@ def test_a_pull_request_elsewhere_does_not_count(github):
     refused(github, BUILT, "triage did not name")
 
 
+def test_a_repository_to_read_is_named_to_the_agents_but_cannot_change(github, tmp_path):
+    advance(github, triage(references=["jburns24/other"]))
+    step = factory.next_step(github, ISSUE, tmp_path, None)
+    page = Path(step["prompt"]).read_text()
+    assert "read and never change: jburns24/other." in page
+    assert "may change: jburns24/software-factory." in page
+    advance(github, SPEC)
+    other = "https://github.com/jburns24/other/pull/8"
+    refused(github, {**BUILT, "pulls": [other]}, "triage did not name")
+
+
+def test_a_repository_to_read_needs_an_owner_and_a_name(github):
+    factory.start(github, ISSUE)
+    refused(github, triage(references=["other"]), "owner/name")
+
+
 def test_every_criterion_needs_evidence(github):
     advance(github, triage(), SPEC, BUILT)
     refused(
