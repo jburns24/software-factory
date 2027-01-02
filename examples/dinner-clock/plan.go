@@ -47,9 +47,10 @@ func (b badInput) Error() string { return b.message }
 var stepPattern = regexp.MustCompile(`(?i)^(?:(.*?) +)??` +
 	`(?:(\d+) *(?:hours?|hr|h)(?: *(\d+) *(?:minutes?|mins?|m))?|(\d+) *(?:minutes?|mins?|m))$`)
 
-// A number with a unit of time, or a word for hours: a time that stepPattern did not understand.
-var timeInName = regexp.MustCompile(`(?i)\p{N}[ .,]*(?:hours?|hrs?|hs|h|minutes?|mins?|m)(?:$|\P{L})|` +
-	`(?:^|\P{L})(?:hours?|hrs?)(?:$|\P{L})`)
+// A unit of time anywhere in a name, or a number before "m": a time that stepPattern did not understand. The units are
+// looked for as words of their own, whatever comes before them, because "2-h" and "2 and a half h" hide a time too.
+var timeInName = regexp.MustCompile(`(?i)(?:^|\P{L})(?:hours?|hrs?|hs|h|minutes?|mins?)(?:$|\P{L})|` +
+	`\p{N}\P{L}*m(?:$|\P{L})`)
 
 // Phones type more kinds of space than the ASCII ones that the pattern knows.
 func plainSpaces(text string) string {
