@@ -34,7 +34,8 @@ kubectl -n <app> logs job/needs              # which variable, and why
 | Its certificate is not valid | Use the name that is in the certificate |
 | It was found, but does not answer, or refuses | Start it, or correct the port. For a device that is often off, set `mayBeOff` |
 
-Argo CD tries again for a while by itself. Later, run a sync, or promote the correction.
+Argo CD repeats the failed promotion for about five minutes. If the trouble is gone by then, the release goes on. A correction that you
+promote meanwhile starts after that.
 
 ## Right after the release
 

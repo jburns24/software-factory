@@ -425,7 +425,8 @@ def test_a_version_whose_needs_are_missing_never_starts(factory, releases, image
         image = rollout["spec"]["template"]["spec"]["containers"][0]["image"]
         return image.endswith(wanted) and factory.harness.wait_settled("good", "web") == "Healthy"
 
-    wait_for("the corrected release", released, 300)
+    # Argo CD first uses up the retries of the promotion that failed.
+    wait_for("the corrected release", released, 480)
 
 
 def test_a_lost_sealing_key_comes_back_from_its_copy(factory, releases):

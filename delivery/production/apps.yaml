@@ -42,4 +42,6 @@ spec:
         # Never add ServerSideApply=true: it removes the version that Argo Rollouts puts in a Service's selector,
         # and an unchecked version goes live. See docs/learnings/2026-12-31-test-the-release-as-a-visitor.md.
         syncOptions: [RespectIgnoreDifferences=true]
-        retry: { limit: 10, refresh: true, backoff: { duration: 10s, factor: 2, maxDuration: 5m } }
+        # About five minutes in all. A retry repeats the promotion that failed, and a correction waits until it gives up.
+        # See docs/learnings/2027-01-02-a-retry-keeps-the-old-commit.md.
+        retry: { limit: 8, backoff: { duration: 10s, factor: 2, maxDuration: 30s } }

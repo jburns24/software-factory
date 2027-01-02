@@ -26,6 +26,9 @@ The check `before-release` says whether addresses, images and secrets are ready.
 **Merging it is the owner's approval, and changes production.** To roll back, revert that pull request. A version that fails its
 release check is withdrawn before that, without anyone's help.
 
+If Argo CD could not apply a promotion, it repeats that one before it looks at a newer one: about five minutes for an application, and
+up to half an hour for a platform component.
+
 ## Install
 
 Do this on the workstation, with `kubectl` pointing at the cluster. The cluster must run the Kubernetes release in
