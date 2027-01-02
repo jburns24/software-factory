@@ -342,5 +342,14 @@ def test_waiting_covers_every_pull_request(github):
     assert [s["url"] for s in factory.checks(github, ISSUE, 0, [PULL])] == [PULL]
 
 
+def test_every_agent_starts_in_an_empty_folder(github, tmp_path):
+    factory.start(github, ISSUE)
+    first, second = (
+        Path(factory.next_step(github, ISSUE, tmp_path, None)["result"]).parent for _ in range(2)
+    )
+    assert first != second
+    assert [file.name for file in second.iterdir()] == ["prompt.md"]
+
+
 def test_every_stage_has_fields():
     assert set(factory.FIELDS) == set(factory.definition()["blueprint"]["stages"])

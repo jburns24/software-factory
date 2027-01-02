@@ -10,6 +10,9 @@ say how to build it. The factory fills gaps with ordinary choices and names them
 
 Keep private details out of a request in a public repository. Put the request in the application's own private repository instead.
 
+Expect a few hours for a small application, and nothing for you to do until the end unless the factory asks. Most of the time goes
+to checks: each round takes them about ten minutes, and there are at most three rounds.
+
 ## What an application repository needs
 
 The factory tests any repository that has these files. The program itself can use any language and layout.

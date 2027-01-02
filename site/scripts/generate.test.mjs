@@ -49,7 +49,7 @@ test('a new record appears without any other edit', (t) => {
 test('the status of the factory comes from the README', (t) => {
   const root = copy(t);
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
-  writeFileSync(path.join(root, 'README.md'), readme.replace('| Defined, first runs under way |', '| Running |'));
+  writeFileSync(path.join(root, 'README.md'), readme.replace('| Running, started by hand |', '| Running |'));
   const files = generate(root);
   assert.match(files['status.md'], /\| Running \|/);
   assert.match(files['factory/agents.md'], /Status: Running/);

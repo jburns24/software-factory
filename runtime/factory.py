@@ -21,6 +21,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from dataclasses import dataclass, field
@@ -485,9 +486,10 @@ def prompt(run: Run, config: dict, result_file: Path, branch: str | None) -> str
     if branch:
         parts[-1] += f"\n- Branch to push to, in every repository: `{branch}`"
     if repositories := run.last("triage", "repositories"):
-        parts[-1] += (
-            f"\n- Repositories you may change: {', '.join(repositories)}. Clone them afresh into a new folder."
-        )
+        parts[-1] += f"\n- Repositories you may change: {', '.join(repositories)}. Clone them afresh."
+    parts[-1] += (
+        f"\n- Your folder: `{result_file.parent}`. Work only in it. Do not read its neighbors: other agents left them."
+    )
     if name in ("spec", "implement", "verify"):
         parts[-1] += (
             f"\n- What an application repository needs: `{ROOT / 'docs/runbooks/build-an-application.md'}`"
@@ -562,13 +564,14 @@ def next_step(github, issue: str, out: Path, branch: str | None) -> dict:
         return {"stage": run.steps[-1]["stage"], "waiting_for_owner": run.steps[-1]["question"]}
     if len(run.steps) > MAX_STEPS:
         raise Refused(f"{MAX_STEPS} steps without an end. Stop and tell the owner")
+    # Always a new, empty folder, so that an agent does not build on what an earlier one left behind.
     out.mkdir(parents=True, exist_ok=True)
-    step = f"{len(run.steps):02}-{run.stage}"
+    folder = Path(tempfile.mkdtemp(prefix=f"{len(run.steps):02}-{run.stage}-", dir=out.resolve()))
     name = config["blueprint"]["stages"][run.stage]["worker"]
     head, _ = worker(name)
     defaults = config["workerDefaults"]
-    result_file = out.resolve() / f"{step}.result.json"
-    prompt_file = out.resolve() / f"{step}.prompt.md"
+    result_file = folder / "result.json"
+    prompt_file = folder / "prompt.md"
     prompt_file.write_text(prompt(run, config, result_file, branch))
     return {
         "stage": run.stage,
