@@ -47,6 +47,10 @@ func (b badInput) Error() string { return b.message }
 var stepPattern = regexp.MustCompile(`(?i)^(?:(.*?) +)??` +
 	`(?:(\d+) *(?:hours?|hr|h)(?: *(\d+) *(?:minutes?|mins?|m))?|(\d+) *(?:minutes?|mins?|m))$`)
 
+// A number with a unit of time, or a word for hours: a time that stepPattern did not understand.
+var timeInName = regexp.MustCompile(`(?i)\p{N}[ .,]*(?:hours?|hrs?|hs|h|minutes?|mins?|m)(?:$|\P{L})|` +
+	`(?:^|\P{L})(?:hours?|hrs?)(?:$|\P{L})`)
+
 // Phones type more kinds of space than the ASCII ones that the pattern knows.
 func plainSpaces(text string) string {
 	return strings.Map(func(r rune) rune {
@@ -81,6 +85,10 @@ func parseStep(text string) (step, error) {
 	name := strings.TrimSpace(match[1])
 	if match[1] == "" {
 		name = "cook"
+	}
+	// Taking such a time for the name would plan only the minutes after it, and dinner would be hours late.
+	if timeInName.MatchString(name) {
+		return step{}, fmt.Errorf("%q: write the time once, at the end, such as 10 min or 1 h 30 min", text)
 	}
 	if err := checkName(name, "step"); err != nil {
 		return step{}, err

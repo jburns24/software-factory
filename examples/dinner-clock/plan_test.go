@@ -27,12 +27,29 @@ func TestOffsetOfEatIsKeptAcrossAClockChange(t *testing.T) {
 
 func TestNamesKeepWhatCooksWrite(t *testing.T) {
 	for text, want := range map[string]step{
-		"boil 1 h 30 min":   {"boil", 90},
-		"gas mark 6 20 min": {"gas mark 6", 20},
-		"boil 25 min":       {"boil", 25},
+		"boil 1 h 30 min":    {"boil", 90},
+		"gas mark 6 20 min":  {"gas mark 6", 20},
+		"boil 25 min":        {"boil", 25},
+		"mash 2 heads 5 min": {"mash 2 heads", 5},
+		"add 3 mint 2 min":   {"add 3 mint", 2},
 	} {
 		if got, err := parseStep(plainSpaces(text)); err != nil || got != want {
 			t.Errorf("%q: got %+v, %v", text, got, err)
+		}
+	}
+}
+
+// A time the program does not understand must be refused. Taking it for the name of the step would leave only the
+// minutes after it, and dinner would be hours late.
+func TestATimeInAStepNameIsRefused(t *testing.T) {
+	for _, text := range []string{
+		"roast 2 hrs 15 mins", "roast 1 hrs 30 min", "roast 1 hr. 30 min", "roast 1 h and 30 min",
+		"roast 1 h + 30 min", "roast 1 h & 30 min", "1 hrs 30 min", "1h and 30m", "roast 2hrs 15 min",
+		"roast 2 hr's 15 min", "roast 2 hs 15 min", "roast 1.5 hours 10 min", "roast 1½ h 10 min",
+		"roast 2 h then 15 min", "roast an hour and 15 min", "Two Hours 15 min", "boil 5 min rice 10 min",
+	} {
+		if got, err := parseStep(plainSpaces(text)); err == nil {
+			t.Errorf("%q: got %+v", text, got)
 		}
 	}
 }

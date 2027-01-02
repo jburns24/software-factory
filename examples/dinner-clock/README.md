@@ -15,6 +15,7 @@ beans: boil 8 min
 
 - A dish is `name: step, step`. A step is an optional name (without one it is `cook`) and a duration: `2 h`, `25 min` or
   `1 h 30 min`. `hr`, `hour`, `hours`, `m`, `mins`, `minute` and `minutes` work too.
+  The time goes once, at the end: a step such as `roast 2 hrs 15 min` is refused rather than read as 15 minutes.
 - A typed time means the first such time that is not more than 4 hours ago. So `00:20` typed in the evening is tomorrow,
   and `19:00` typed at 19:05 is five minutes ago: the plan then says how late dinner will be.
   A time that the clocks skip when they go forward means the next day that has it.

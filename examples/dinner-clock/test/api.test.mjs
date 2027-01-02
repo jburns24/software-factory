@@ -141,6 +141,7 @@ test('4: bad input', async () => {
     ['decimal', { eat, dishes: 'a: boil 1.5 h' }, 1],
     ['decimal with a comma', { eat, dishes: 'a: boil 1,5 h' }, 1],
     ['unknown unit', { eat, dishes: 'a: boil 8 sec' }, 1],
+    ['a time the program does not know', { eat, dishes: 'a: roast 2 hrs 15 mins' }, 1],
     ['negative', { eat, dishes: 'a: boil -8 min' }, 1],
   ];
   for (const [what, parameters, line] of bad) {
