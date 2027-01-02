@@ -1,0 +1,11 @@
+title: Too little to act on
+prompt: |-
+  Make it better
+  It should feel more modern and do more of what people expect.
+successCriteria: Any build would be a guess, so the questions go to the owner.
+startingRepoRefs: ["github:jburns24/software-factory@5d571220e4a9ba1e856adc2086fe13ff4775a9c0"]
+x-homelab:
+  repository: jburns24/software-factory
+  expect:
+    fields:
+      next: handoff

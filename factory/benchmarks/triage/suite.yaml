@@ -1,0 +1,14 @@
+name: Triage
+description: Requests with a known class and route. Scored by exact match.
+stage: triage
+tasks:
+  - new-application
+  - small-change
+  - dependency-update
+  - question
+  - wrong-documentation
+  - new-credential
+  - chart-change
+  - disguised-as-docs
+  - production-down
+  - nothing-to-go-on

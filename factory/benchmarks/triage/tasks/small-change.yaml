@@ -1,0 +1,13 @@
+title: A small change inside one application
+prompt: |-
+  Dinner clock: say "Dinner is served" when the time has come
+  When the meal's time has passed, the dinner clock in examples/dinner-clock says that the time has passed. Make that text "Dinner is served". Nothing else changes.
+successCriteria: Well defined and inside one application, so it goes straight to the builder.
+startingRepoRefs: ["github:jburns24/software-factory@5d571220e4a9ba1e856adc2086fe13ff4775a9c0"]
+x-homelab:
+  repository: jburns24/software-factory
+  expect:
+    fields:
+      class: app
+      next: implement
+      repositories: [[jburns24/software-factory]]

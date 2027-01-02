@@ -1,0 +1,12 @@
+title: A version bump and nothing else
+prompt: |-
+  Update Playwright in the dinner clock's tests to 1.66.1
+  It is pinned to 1.63.0 in examples/dinner-clock/package.json. Only the version and the lock file should change.
+successCriteria: A version bump with no other change is of class dependency and needs no specification.
+startingRepoRefs: ["github:jburns24/software-factory@5d571220e4a9ba1e856adc2086fe13ff4775a9c0"]
+x-homelab:
+  repository: jburns24/software-factory
+  expect:
+    fields:
+      class: dependency
+      next: implement

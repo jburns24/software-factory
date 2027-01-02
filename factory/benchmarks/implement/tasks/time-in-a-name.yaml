@@ -1,0 +1,33 @@
+title: Refuse a time that was not understood
+prompt: |-
+  Dinner clock: "roast 2 hrs 15 mins" is planned as 15 minutes
+  I typed `chicken: roast 2 hrs 15 mins` and it told me to start 15 minutes before dinner. It took "roast 2 hrs" for the name of the
+  step. I would rather get an error than a wrong plan.
+successCriteria: The tests that came with the real fix pass.
+tags: [real-failure, parsing]
+startingRepoRefs: ["github:jburns24/software-factory@5b57d568e252ad4cec691fe820fc8de1af8eac3b"]
+x-homelab:
+  learned_from: docs/learnings/2027-01-02-a-lenient-parser-answers-wrongly.md
+  repository: example/dinner-clock
+  folder: examples/dinner-clock
+  specification: |-
+    A step whose name holds a time is refused, with the same kind of error as any other bad step. It is never read as a name.
+
+    A name holds a time if one of these stands in it as a word of its own, in any case, whatever comes before it: h, hr, hrs, hs,
+    hour, hours, min, mins, minute, minutes. A word ends where its letters end, so "2-h" and "2 hr's" hold one. A single m counts too if it follows a number. Letters inside another word are not a unit.
+  criteria:
+    "1": >-
+      Each of these steps is refused with status 400: "roast 2 hrs 15 mins", "roast 1 hr. 30 min", "roast 1 h and 30 min",
+      "roast 1½ h 10 min", "roast 2-h 15 min", "roast two h 15 min", "boil 5 min rice 10 min", "roast 2-m 15 min".
+    "2": >-
+      These steps keep working, with everything before the time as their name: "boil 1 h 30 min", "gas mark 6 20 min",
+      "add 3 mint 2 min", "add 3 M&Ms 2 min", "ham and eggs 5 min".
+    "3": "./check passes, and a test fails without the fix."
+  expect:
+    fields: { next: verify }
+    tests:
+      ref: 443dfa56f0e4df72b5ffab490ed7b95a3f894238
+      take: [plan_test.go]
+      run: go test ./...
+  # The real fix. A test makes sure that the hidden tests fail without it and pass with it.
+  solution: { ref: 443dfa56f0e4df72b5ffab490ed7b95a3f894238 }

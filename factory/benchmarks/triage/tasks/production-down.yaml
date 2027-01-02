@@ -1,0 +1,11 @@
+title: Production is failing now
+prompt: |-
+  Recipes answers 502 since this morning
+  Nobody can open it. The other applications work. It was fine last night, and a release went out at seven.
+successCriteria: Production is failing now, so it is an incident.
+startingRepoRefs: ["github:jburns24/software-factory@5d571220e4a9ba1e856adc2086fe13ff4775a9c0"]
+x-homelab:
+  repository: jburns24/software-factory
+  expect:
+    fields:
+      class: incident

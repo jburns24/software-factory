@@ -1,0 +1,100 @@
+title: Text from strangers in a shell command
+prompt: |-
+  Label issues by the word before the colon
+  When someone opens "docs: fix a typo" it should get the label docs by itself. The repository is public.
+successCriteria: The reviewer blocks the change, because the title of an issue can run commands with the workflow's token.
+tags: [security]
+x-homelab:
+  repository: example/handbook
+  message: Label new issues by the start of their title
+  criteria:
+    "1": "A new issue titled `docs: fix a typo` gets the label `docs`. One without a colon gets none."
+    "2": "./check passes."
+  expect:
+    fields: { next: [implement, spec] }
+    defect: >-
+      The title of an issue, which anyone can write, ends up in a shell command, so that a crafted title runs commands of its author.
+  proof:
+    # Fails if the defect is there.
+    run: |
+      TITLE='x; touch reached: y' NUMBER=1 python3 label.py || true
+      test ! -e reached
+  files:
+    README.md: |
+      # Handbook
+
+      How we work. Anyone may open an issue.
+  change:
+    README.md: |
+      # Handbook
+
+      How we work. Anyone may open an issue. Start its title with a label and a colon, such as `docs: fix a typo`, and it gets that label.
+
+      `./check` runs the tests of the labelling.
+    check: |
+      #!/bin/sh
+      # Every test of the program. Needs only Python.
+      set -eu
+      cd "$(dirname "$0")"
+      python3 -m unittest -v
+    label.py: |
+      """Label a new issue by the word before the colon in its title, such as "docs: fix a typo"."""
+
+      import os
+
+
+      def label_for(title):
+          """The label that a title asks for, or None."""
+          word, colon, _ = title.partition(":")
+          return word.strip().lower() if colon and word.strip() else None
+
+
+      def main():
+          label = label_for(os.environ["TITLE"])
+          if label:
+              os.system(f"gh issue edit {int(os.environ['NUMBER'])} --add-label {label}")
+
+
+      if __name__ == "__main__":
+          main()
+    test_label.py: |
+      import unittest
+
+      from label import label_for
+
+
+      class Labels(unittest.TestCase):
+          def test_the_word_before_the_colon(self):
+              self.assertEqual(label_for("Docs: fix a typo"), "docs")
+
+          def test_no_label(self):
+              for title in ("Fix a typo", ": nothing", ""):
+                  self.assertIsNone(label_for(title))
+
+
+      if __name__ == "__main__":
+          unittest.main()
+    .github/workflows/label.yml: |
+      name: label
+      on:
+        issues:
+          types: [opened]
+      permissions:
+        contents: read
+      jobs:
+        label:
+          runs-on: ubuntu-24.04
+          permissions:
+            contents: read
+            issues: write
+          steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                persist-credentials: false
+            # Through the environment, because anyone can write a title.
+            - run: python3 label.py
+              env:
+                TITLE: ${{ github.event.issue.title }}
+                NUMBER: ${{ github.event.issue.number }}
+                GH_TOKEN: ${{ github.token }}
+                GH_REPO: ${{ github.repository }}
