@@ -11,7 +11,7 @@ Each top-level folder has one reason to change. `delivery` uses `platform`, and 
 
 | Folder | Holds | Status |
 | --- | --- | --- |
-| [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Defined, first runs under way |
+| [`factory/`](factory/factory.yaml) | Who does the work, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) format | Running, started by hand |
 | [`runtime/`](runtime/claude/README.md) | The program that moves a request through the definition, and how an agent vendor uses it | First version: from an issue to a tested and reviewed pull request |
 | [`platform/`](platform) | What every application stands on: cluster, cloud settings, charts, policies | [Database backups](docs/runbooks/restore-a-database.md) and [outside monitoring](docs/runbooks/monitoring.md) built, waiting for credentials. [Golden path](platform/charts/web-service/README.md) and policies built and tested, and [releases pulled from Git](docs/runbooks/cluster.md) by Argo CD. [Cluster telemetry](docs/runbooks/telemetry.md) within a free budget. Not yet in production |
 | [`delivery/apps/`](delivery/apps) | One folder per application: how it is deployed, and which digest | Backup and monitoring settings. Deployment is planned |
