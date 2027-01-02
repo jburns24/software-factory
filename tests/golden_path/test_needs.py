@@ -58,8 +58,7 @@ def test_a_version_starts_only_when_its_needs_are_met_and_declared(harness, tmp_
 
     del values["components"]["web"]["needs"]
     (app / "values.yaml").write_text(yaml.safe_dump(values))
-    [name] = harness.undeclared(app)
-    assert name.startswith("kube-dns.kube-system")
+    assert harness.undeclared(app) == ["kube-dns.kube-system"]
 
 
 @pytest.fixture(scope="module")

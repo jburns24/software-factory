@@ -115,7 +115,8 @@ def undeclared_names(asked: set[str], declared: set[str], suffixes: list[str]) -
     names = set()
     for name in asked - expected:
         suffix = next((suffix for suffix in suffixes if name.endswith(suffix)), "")
-        names.add(name.removesuffix(suffix))
+        # "name.namespace" and "name.namespace.svc" are the same Service.
+        names.add(name.removesuffix(suffix).removesuffix(".svc"))
     return sorted(names)
 
 

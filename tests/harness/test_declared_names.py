@@ -30,3 +30,9 @@ def test_a_name_is_reported_once_and_without_the_suffixes_that_the_cluster_adds(
 def test_a_declared_name_covers_its_suffixes_and_no_other_name():
     asked = {"api", "api.shop.svc.cluster.local", "api.machine.example", "api.example.com"}
     assert undeclared_names(asked, {"api"}, SUFFIXES) == ["api.example.com"]
+
+
+def test_a_service_is_reported_once_however_it_is_written():
+    service = "kube-dns.kube-system.svc"
+    asked = {service, *(f"{service}.{suffix}" for suffix in SUFFIXES), f"{service}.cluster.local"}
+    assert undeclared_names(asked, {"web"}, SUFFIXES) == ["kube-dns.kube-system"]
