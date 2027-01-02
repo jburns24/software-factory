@@ -54,4 +54,4 @@ Keep what is private out of these cases, because this repository is public.
 ## Cases that stay hidden
 
 Whoever tunes the prompts against these cases will fit the prompts to them. A few others are therefore kept outside this repository.
-Run them with `--cases <folder>` once before tuning and once after it, and report only the totals.
+Prepare them with `--cases <folder>` once before tuning and once after it, and report only the totals.

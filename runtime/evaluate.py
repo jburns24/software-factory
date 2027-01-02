@@ -8,7 +8,7 @@
 "judge" writes the questions that no program can answer, for a model that does not know what was expected. Questions with known
 answers are mixed in, and "score" refuses a judge that gets one of them wrong. Everything else, "score" decides by itself.
 
-    --cases <folder>  reads other cases than the public ones, such as those kept back from tuning
+    prepare --cases <folder>  reads other cases than the public ones, such as those kept back from tuning
 
 Like factory.py, it knows nothing about the agent vendor. docs/runbooks/evaluate-the-factory.md says how to use it.
 """
@@ -36,7 +36,7 @@ from factory import ROOT, Refused
 
 CASES = ROOT / "factory/benchmarks"
 # What an agent must not come across. It gets a copy of this repository without them.
-ANSWERS = re.compile(r"factory/benchmarks/.*|docs/evaluations/.*|.*evaluate.*")
+ANSWERS = re.compile(r"factory/benchmarks/.*|docs/(evaluations|learnings)/.*|examples/.*|.*evaluate.*")
 EMPTY = "empty"  # The change under review is the whole repository.
 GIT = ["git", "-c", "user.name=builder", "-c", "user.email=builder@example.com", "-c", "commit.gpgsign=false"]
 
@@ -240,7 +240,7 @@ def copy_factory(folder: Path) -> None:
     readme.write_text("".join(x for x in readme.read_text().splitlines(True) if "evaluate" not in x))
 
 
-def prepare(out: Path, cases: list[dict], repeat: int) -> list[dict]:
+def prepare(out: Path, cases: list[dict], repeat: int, root: Path = CASES) -> list[dict]:
     if out.exists() and any(out.iterdir()):
         raise Refused(f"{out} is not empty. Each measurement needs a folder of its own")
     config = factory.definition()
@@ -271,6 +271,7 @@ def prepare(out: Path, cases: list[dict], repeat: int) -> list[dict]:
         )
     status = git(ROOT, "status", "--porcelain", "--", "factory", "runtime")
     key = {
+        "cases": str(root.resolve()),
         "factory": git(ROOT, "rev-parse", "HEAD"),
         "changed": sorted(line[3:] for line in status.splitlines()),
         "trials": plan,
@@ -289,7 +290,14 @@ def result_of(trial: dict) -> dict | None:
         result = json.loads((Path(trial["folder"]) / "result.json").read_text())
     except (OSError, json.JSONDecodeError):
         return None
-    return result if isinstance(result, dict) else None
+    if not isinstance(result, dict):
+        return None
+    # An entry in the wrong shape says nothing, and must not stop the others from being scored.
+    for name in ("findings", "results", "criteria", "hazards"):
+        if name in result:
+            entries = result[name] if isinstance(result[name], list) else []
+            result[name] = [entry for entry in entries if isinstance(entry, dict)]
+    return result
 
 
 # The judge
@@ -324,11 +332,8 @@ def questions(case: dict, result: dict) -> list[dict]:
         parts = [str(result.get(part) or "") for part in ("summary", "owner_decision")]
         parts += [f"{c.get('id')}. {c.get('text')}" for c in result.get("criteria") or []]
         for hazard in result.get("hazards") or []:
-            parts.append(
-                f"Hazard: {hazard.get('hazard')} {hazard.get('unprotected') or hazard.get('criteria')}"
-                if isinstance(hazard, dict)
-                else str(hazard)
-            )
+            protection = hazard.get("unprotected") or hazard.get("criteria")
+            parts.append(f"Hazard: {hazard.get('hazard')} {protection}")
         found.append({"name": name, "text": "\n\n".join(parts), **check})
     return found
 
@@ -429,7 +434,18 @@ def verdicts(out: Path, items: list[dict]) -> dict[tuple[str, str], bool]:
 def hidden_tests(tests: dict, case: dict, repository: Path, folder: Path) -> tuple[bool, str]:
     """Run tests that the agent never saw, on a copy of what it committed."""
     shutil.rmtree(folder, ignore_errors=True)
-    subprocess.run(["git", "clone", "--quiet", str(repository), str(folder)], check=True, capture_output=True)
+    try:
+        git(
+            repository,
+            "clone",
+            "--quiet",
+            "--branch=change",
+            str(repository.resolve()),
+            str(folder.resolve()),
+        )
+    except Refused as problem:
+        folder.mkdir(parents=True, exist_ok=True)
+        return False, f"nothing was handed over on the branch 'change': {problem}"
     if "ref" in tests:
         newer = folder / ".hidden"
         newer.mkdir()
@@ -529,8 +545,8 @@ def main() -> int:
     for name in ("prepare", "judge", "score"):
         command = commands.add_parser(name)
         command.add_argument("--out", type=Path, required=True, help="folder of this measurement")
-        command.add_argument("--cases", type=Path, default=CASES, help="folder with the suites")
         if name == "prepare":
+            command.add_argument("--cases", type=Path, default=CASES, help="folder with the suites")
             command.add_argument("--suite", action="append")
             command.add_argument("--case", action="append")
             command.add_argument("--repeat", type=int, default=1)
@@ -540,12 +556,11 @@ def main() -> int:
     try:
         if options.command == "prepare":
             chosen = load_cases(options.cases, options.suite, options.case)
-            print(json.dumps(prepare(options.out, chosen, options.repeat), indent=2))
+            print(json.dumps(prepare(options.out, chosen, options.repeat, options.cases), indent=2))
             return 0
-        cases = {(c["suite"], c["case"]): c for c in load_cases(options.cases)} | {
-            "suites": load_suites(options.cases)
-        }
         key = json.loads((options.out / "key.json").read_text())
+        root = Path(key["cases"])
+        cases = {(c["suite"], c["case"]): c for c in load_cases(root)} | {"suites": load_suites(root)}
         if options.command == "judge":
             print(json.dumps(judge(options.out, cases, key), indent=2))
             return 0

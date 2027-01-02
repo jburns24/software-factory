@@ -75,6 +75,7 @@ def test_an_agent_cannot_come_across_the_answers(tmp_path):
     assert (folder / "factory/docs/runbooks/build-an-application.md").exists()
     found = run("grep -rl -e late-alarm -e evaluate.py .", folder).stdout.split()
     assert found == []
+    assert not (folder / "factory/examples").exists() and not (folder / "factory/docs/learnings").exists()
     assert not any(path.name == "key.json" for path in folder.parent.iterdir())
 
 
@@ -103,6 +104,7 @@ def test_hidden_tests_fail_without_the_solution_and_pass_with_it(item, tmp_path)
     tests, solution = item["x-homelab"]["expect"]["tests"], item["x-homelab"]["solution"]
     repository = tmp_path / "repo"
     evaluate.build_repository(item, repository)
+    evaluate.git(repository, "switch", "-c", "change")
     assert not evaluate.hidden_tests(tests, item, repository, tmp_path / "before")[0]
     if "ref" in solution:
         evaluate.clear(repository)
@@ -110,6 +112,7 @@ def test_hidden_tests_fail_without_the_solution_and_pass_with_it(item, tmp_path)
     evaluate.write(solution.get("files", {}), repository)
     evaluate.git(repository, "add", "--all")
     evaluate.git(repository, "commit", "-m", "Solve it")
+    evaluate.git(repository, "switch", "main")  # Where the builder leaves the repository does not matter.
     passed, said = evaluate.hidden_tests(tests, item, repository, tmp_path / "after")
     assert passed, said
 
@@ -209,6 +212,25 @@ def test_a_verdict_is_compared_for_each_criterion(tmp_path):
         next="review", results=[{"id": str(i), "pass": True, "evidence": "ok"} for i in (1, 2, 3)]
     )
     assert verify.missed() == ["criterion 2", "next"]
+
+
+def test_a_result_in_the_wrong_shape_is_a_miss_and_no_crash(tmp_path):
+    review = Measurement(tmp_path, case("review", "heater-left-on"))
+    review.hand_over(next="implement", findings=["The heater stays on"])
+    review.answer()
+    assert review.missed() == ["finds the defect"]
+
+
+def test_a_builder_that_hands_over_nothing_fails_the_hidden_tests(tmp_path):
+    implement = Measurement(tmp_path, case("implement", "rule-against-criterion"))
+    implement.hand_over(next="verify", pulls=[], summary="This departs from the 60 seconds.")
+    implement.answer()
+    assert implement.missed() == ["passes the hidden tests"]
+
+
+def test_a_measurement_remembers_where_its_cases_came_from(tmp_path):
+    evaluate.prepare(tmp_path / "out", [case("triage", "question")], 1, tmp_path)
+    assert json.loads((tmp_path / "out/key.json").read_text())["cases"] == str(tmp_path)
 
 
 def test_no_result_scores_nothing(tmp_path):
