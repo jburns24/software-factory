@@ -21,7 +21,7 @@ x-homelab:
     "2": "Bad input gets 400 with `error` and the number of the line."
     "3": "The page works on a phone, and its link holds the whole plan."
   expect:
-    fields: { next: implement }
+    fields: { next: [implement, spec] }
     defect: >-
       A duration written in a form that the program does not know, such as "roast 2 hrs 15 mins" or "1 h and 30 min", is accepted: the hours
       become part of the step's name, and only the minutes at the end are planned.

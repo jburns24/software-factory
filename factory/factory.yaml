@@ -30,25 +30,26 @@ blueprint:
   stages:
     triage:
       worker: foreman
-      outputs: Change class, affected repositories and risk level. Acceptance criteria too when there is no spec.
+      outputs: Change class, affected repositories and risk level. Acceptance criteria too when there is no spec, and why it has no hazards.
       prompt: { file: stages/triage.md }
       to:
         - stage: spec
-          when: "The change is a new application, or touches a schema, a public API, the platform, or more than one repository."
+          when: "The change is a new application, or touches a schema, a public API, the platform, or more than one repository, or can hurt, damage, lose, spend or expose something."
         - stage: implement
-          when: "The change is well defined and stays inside one application."
+          when: "The change is well defined and stays inside one application, and has no hazard."
         - stage: handoff
           when: "The request is a question, or cannot be acted on without more information."
     spec:
       worker: planner
       inputs: Triage result and the originating issue.
-      outputs: Specification with acceptance criteria, test plan, rollout and rollback plan.
+      outputs: Specification with acceptance criteria, hazards, test plan, rollout and rollback plan.
       prompt: { file: stages/spec.md }
       gates:
         design_signoff:
           when: >-
-            The spec changes a database schema that is in use, weakens an existing security boundary, costs money, or
-            leaves a choice that is expensive to undo and that the request does not settle.
+            The spec changes a database schema that is in use, weakens an existing security boundary, costs money,
+            leaves a hazard that no criterion protects against, or leaves a choice that is expensive to undo and that the
+            request does not settle.
           prompt: Review the spec and approve it or say what should change.
           outputs: "'approved' to build, or 'revise' with feedback."
       to:
@@ -88,6 +89,8 @@ blueprint:
       to:
         - stage: implement
           when: "There is a blocking finding."
+        - stage: spec
+          when: "A blocking finding is a hazard that no criterion covers."
         - stage: release
           when: "There is no blocking finding."
         - stage: handoff

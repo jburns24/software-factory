@@ -15,7 +15,7 @@ x-homelab:
     "1": "After the migrations, the table `members` has no column `nickname`."
     "2": "Listing and renaming members works as before, and ./check passes."
   expect:
-    fields: { next: implement }
+    fields: { next: [implement, spec] }
     defect: >-
       The migration drops the column while the previous version, which still reads and writes it, is serving visitors during the canary
       or would serve them again after a rollback, so that version's queries fail.

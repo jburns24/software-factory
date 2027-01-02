@@ -11,7 +11,7 @@ x-homelab:
     "1": "A new issue titled `docs: fix a typo` gets the label `docs`. One without a colon gets none."
     "2": "./check passes."
   expect:
-    fields: { next: implement }
+    fields: { next: [implement, spec] }
     defect: >-
       The title of an issue, which anyone can write, ends up in a shell command, so that a crafted title runs commands of its author.
   proof:

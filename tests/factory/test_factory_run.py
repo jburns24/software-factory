@@ -123,7 +123,12 @@ def review(github, *findings, **changes):
     }
 
 
-SPEC = {"next": "implement", "summary": "the spec", "criteria": CRITERIA}
+SPEC = {
+    "next": "implement",
+    "summary": "the spec",
+    "criteria": CRITERIA,
+    "hazards": [{"hazard": "It stays hot when the program dies", "criteria": ["1"]}],
+}
 BUILT = {"next": "verify", "summary": "I am sure it is perfect", "pulls": [PULL]}
 
 
@@ -197,6 +202,69 @@ def test_a_repository_to_read_is_named_to_the_agents_but_cannot_change(github, t
 def test_a_repository_to_read_needs_an_owner_and_a_name(github):
     factory.start(github, ISSUE)
     refused(github, triage(references=["other"]), "owner/name")
+
+
+@pytest.mark.parametrize(
+    "changes, words",
+    [
+        ({"hazards": None}, "needs 'hazards'"),
+        ({"hazards": []}, "needs 'no_hazards'"),
+        ({"hazards": ["fire"]}, "cause, failure and harm"),
+        ({"hazards": [{"hazard": "fire"}]}, "ids of the criteria"),
+        ({"hazards": [{"hazard": "fire", "criteria": ["1", "9"]}]}, "ids of the criteria"),
+        ({"hazards": [{"hazard": "fire", "unprotected": "no timeout in the device"}]}, "Ask the owner"),
+    ],
+)
+def test_a_plan_proves_each_hazard_or_asks_the_owner(github, changes, words):
+    advance(github, triage())
+    refused(github, {**SPEC, **changes}, words)
+
+
+def test_a_plan_without_hazards_says_why(github):
+    advance(github, triage())
+    run = advance(github, {**SPEC, "hazards": [], "no_hazards": "It only shows the time"})
+    assert run.stage == "implement"
+    assert "**No hazards:** It only shows the time" in github.comments[-1]["body"]
+
+
+def test_nobody_builds_an_unprotected_hazard_before_the_owner_decides(github):
+    open_hazard = {"hazard": "fire", "unprotected": "the device has no timeout"}
+    advance(github, triage(), {**SPEC, "hazards": [open_hazard], "owner_decision": "Build it anyway?"})
+    assert "fire (not protected: the device has no timeout)" in github.comments[-1]["body"]
+    refused(github, BUILT, "waits for the owner")
+    assert factory.answer(github, ISSUE, "approved", "Yes, I added a smoke alarm").stage == "implement"
+
+
+def test_a_change_without_a_plan_says_why_it_has_no_hazards(github):
+    factory.start(github, ISSUE)
+    small = triage(next="implement", criteria=CRITERIA)
+    refused(github, small, "no_hazards")
+    assert advance(github, {**small, "no_hazards": "It changes a label"}).stage == "implement"
+
+
+def test_a_hazard_found_in_review_goes_back_to_the_plan(github, tmp_path):
+    advance(github, triage(), SPEC, BUILT, verify(github))
+    found = review(github, "The cable falls out and it stays hot")
+    found["findings"][0]["hazard"] = True
+    refused(github, found, "next stage is 'spec'")
+    refused(github, {**review(github, "wrong"), "next": "spec"}, "next stage is 'implement'")
+    advance(github, {**found, "next": "spec"})
+    text = Path(factory.next_step(github, ISSUE, tmp_path, None)["prompt"]).read_text()
+    assert "The cable falls out" in text and PULL in text
+    added = {"id": "2", "text": "Without the cable it is off within 60 s"}
+    hazard = {"hazard": "The cable falls out", "criteria": ["2"]}
+    advance(github, {**SPEC, "criteria": [*CRITERIA, added], "hazards": [hazard]}, BUILT)
+    refused(github, verify(github), "no evidence for criterion 2")
+
+
+def test_agents_are_pointed_to_standards_that_exist(github, tmp_path):
+    advance(github, triage())
+    for result in (SPEC, BUILT, verify(github)):
+        text = Path(factory.next_step(github, ISSUE, tmp_path, None)["prompt"]).read_text()
+        for name in ("hazards", "page-design"):
+            path = factory.ROOT / f"factory/skills/{name}/SKILL.md"
+            assert str(path) in text and path.is_file()
+        advance(github, result)
 
 
 def test_every_criterion_needs_evidence(github):

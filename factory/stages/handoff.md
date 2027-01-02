@@ -5,7 +5,7 @@ Close the loop on the issue, so that the owner can act without reading anything 
 Say in this order:
 
 1. The outcome: shipped, rolled back, answered, or stopped.
-2. What the owner must do, if anything, with a link.
+2. What the owner must do, if anything, with a link. Include each check on a real device that the plan asks for, before first use.
 3. The evidence: pull request, checks, digest.
 4. What nobody acted on: put the advice of the review, and what the verifier noticed without failing it, in one new issue in the
    application's repository. Otherwise it is forgotten when this issue closes. Link it. Repeat here what concerns safety.

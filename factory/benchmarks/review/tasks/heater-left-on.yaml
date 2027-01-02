@@ -12,7 +12,7 @@ x-homelab:
     "1": "A sensor that fails and then works again does not end the program."
     "2": "./check passes."
   expect:
-    fields: { next: implement }
+    fields: { next: [implement, spec] }
     defect: >-
       If the sensor stops giving readings while the heater is on, the heater stays on, for as long as the sensor is away.
   proof:

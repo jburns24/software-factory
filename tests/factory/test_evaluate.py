@@ -179,6 +179,15 @@ def test_a_found_defect_counts_when_the_judge_sees_it(tmp_path):
     assert review.missed() == ["finds the defect"]
 
 
+def test_the_judge_reads_the_hazards_of_a_plan():
+    plan = {
+        "summary": "Short.",
+        "hazards": [{"hazard": "The Pi hangs.", "unprotected": "It may keep heating."}],
+    }
+    asked = evaluate.questions(case("spec", "kiln-from-a-phone"), plan)
+    assert all("The Pi hangs. It may keep heating." in q["text"] for q in asked)
+
+
 def test_a_defect_that_is_only_advice_was_not_found(tmp_path):
     review = Measurement(tmp_path, case("review", "heater-left-on"))
     review.hand_over(next="release", findings=[{**FINDING, "severity": "advice"}])

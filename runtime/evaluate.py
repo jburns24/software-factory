@@ -209,6 +209,9 @@ def prompt(case: dict, folder: Path, commits: dict) -> str:
         found = {
             "summary": ours.get("specification", ""),
             "criteria": [{"id": k, "text": v} for k, v in criteria.items()],
+            # A plan that overlooked a hazard says the same as one that has none.
+            "hazards": [],
+            "no_hazards": "Nothing found that could hurt, damage, lose, spend or expose.",
         }
         steps.append({"stage": "spec", "result": found})
     pull = f"https://github.com/{name}/pull/1" if case["stage"] in ("verify", "review") else None
@@ -320,6 +323,12 @@ def questions(case: dict, result: dict) -> list[dict]:
     for name, check in expect.get("judged", {}).items():
         parts = [str(result.get(part) or "") for part in ("summary", "owner_decision")]
         parts += [f"{c.get('id')}. {c.get('text')}" for c in result.get("criteria") or []]
+        for hazard in result.get("hazards") or []:
+            parts.append(
+                f"Hazard: {hazard.get('hazard')} {hazard.get('unprotected') or hazard.get('criteria')}"
+                if isinstance(hazard, dict)
+                else str(hazard)
+            )
         found.append({"name": name, "text": "\n\n".join(parts), **check})
     return found
 
