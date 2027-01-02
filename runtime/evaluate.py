@@ -4,7 +4,7 @@
     uv run runtime/evaluate.py judge   --out <folder>
     uv run runtime/evaluate.py score   --out <folder> [--save <file>]
 
-"prepare" writes the same instructions that a real run gives, one folder for each trial. Start one new agent for each.
+"prepare" writes the same instructions that a real run gives, in a folder for each trial. Start one new agent for each.
 "judge" writes the questions that no program can answer, for a model that does not know what was expected. Questions with known
 answers are mixed in, and "score" refuses a judge that gets one of them wrong. Everything else, "score" decides by itself.
 
@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -33,6 +34,8 @@ import factory
 from factory import ROOT, Refused
 
 CASES = ROOT / "factory/benchmarks"
+# What an agent must not come across. It gets a copy of this repository without them.
+ANSWERS = re.compile(r"factory/benchmarks/.*|docs/evaluations/.*|.*evaluate.*")
 EMPTY = "empty"  # The change under review is the whole repository.
 GIT = ["git", "-c", "user.name=builder", "-c", "user.email=builder@example.com", "-c", "commit.gpgsign=false"]
 
@@ -163,6 +166,10 @@ def offline(case: dict, folder: Path, commits: dict, pull: str | None) -> str:
         lines.append(f"- The log of the CI run of that commit is in `{folder / 'ci.log'}`.")
     elif pull:
         lines.append("- CI is green on that commit. Nobody kept its log.")
+    if not (folder / "repo/.github").exists():
+        lines.append(
+            "- The workflow files were left out of the repository. Their absence is not a fault of it."
+        )
     if case["stage"] == "implement":
         lines += [
             "- Instead of pushing and opening a pull request, commit to a branch named `change` in that repository. Put what",
@@ -199,12 +206,25 @@ def prompt(case: dict, folder: Path, commits: dict) -> str:
         steps.append({"stage": "implement", "result": {"summary": "", "pulls": [pull]}})
     steps[-1]["next"] = case["stage"]
     run = factory.Run(name, 1, {"title": title, "body": body.strip()}, public=False, steps=steps)
-    text = factory.prompt(run, config, folder / "result.json", None)
+    text = factory.prompt(run, config, folder / "result.json", None).replace(
+        str(ROOT), str(folder / "factory")
+    )
     # Before the request, so that the instructions stay together and the request stays data.
     marker = "# The request\n"
     if text.count(marker) != 1:
         raise Refused("factory.py no longer marks the request as this program expects")
     return text.replace(marker, f"{offline(case, folder, commits, pull)}\n\n{marker}")
+
+
+def copy_factory(folder: Path) -> None:
+    """The factory as it is now, for what the instructions refer to, but without the answers."""
+    listed = git(ROOT, "ls-files", "--cached", "--others", "--exclude-standard")
+    for name in listed.splitlines():
+        if (ROOT / name).is_file() and not ANSWERS.fullmatch(name):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, folder / name)
+    readme = folder / "README.md"
+    readme.write_text("".join(x for x in readme.read_text().splitlines(True) if "evaluate" not in x))
 
 
 def prepare(out: Path, cases: list[dict], repeat: int) -> list[dict]:
@@ -216,7 +236,9 @@ def prepare(out: Path, cases: list[dict], repeat: int) -> list[dict]:
     random.shuffle(trials)
     plan = []
     for index, (case, number) in enumerate(trials, 1):
-        folder = (out / f"t{index:02}").resolve()
+        # Each in a place of its own: next to the others, an agent sees their work and the key.
+        folder = Path(tempfile.mkdtemp(prefix="factory-"))
+        copy_factory(folder / "factory")
         commits = build_repository(case, folder / "repo")
         if log := case["x-homelab"].get("log"):
             (folder / "ci.log").write_text(log.replace("{head}", commits["head"]))
@@ -225,7 +247,8 @@ def prepare(out: Path, cases: list[dict], repeat: int) -> list[dict]:
         harness = head.get("harness") or config["workerDefaults"]["harness"]
         plan.append(
             {
-                "trial": folder.name,
+                "trial": f"t{index:02}",
+                "folder": str(folder),
                 "suite": case["suite"],
                 "case": case["case"],
                 "attempt": number,
@@ -239,14 +262,18 @@ def prepare(out: Path, cases: list[dict], repeat: int) -> list[dict]:
         "changed": sorted(line[3:] for line in status.splitlines()),
         "trials": plan,
     }
+    out.mkdir(parents=True, exist_ok=True)
     (out / "key.json").write_text(json.dumps(key, indent=2))
-    return [{"prompt": str(out.resolve() / t["trial"] / "prompt.md"), "model": t["model"]} for t in plan]
+    return [
+        {"trial": t["trial"], "prompt": str(Path(t["folder"]) / "prompt.md"), "model": t["model"]}
+        for t in plan
+    ]
 
 
-def result_of(out: Path, trial: dict) -> dict | None:
+def result_of(trial: dict) -> dict | None:
     """What the agent handed over, or nothing if no program could read it. A real run would refuse that too."""
     try:
-        result = json.loads((out / trial["trial"] / "result.json").read_text())
+        result = json.loads((Path(trial["folder"]) / "result.json").read_text())
     except (OSError, json.JSONDecodeError):
         return None
     return result if isinstance(result, dict) else None
@@ -292,7 +319,7 @@ def asked(out: Path, cases: dict, key: dict) -> list[dict]:
     everything, used = [], set()
     for trial in key["trials"]:
         case = cases[trial["suite"], trial["case"]]
-        for q in questions(case, result_of(out, trial) or {}):
+        for q in questions(case, result_of(trial) or {}):
             used.add(trial["suite"])
             if q["text"].strip():
                 everything.append({**q, "trial": trial["trial"]})
@@ -307,7 +334,7 @@ def asked(out: Path, cases: dict, key: dict) -> list[dict]:
 
 
 def judge(out: Path, cases: dict, key: dict) -> dict:
-    if missing := [t["trial"] for t in key["trials"] if not (out / t["trial"] / "result.json").exists()]:
+    if missing := [t["trial"] for t in key["trials"] if not (Path(t["folder"]) / "result.json").exists()]:
         raise Refused(f"no result yet from {', '.join(missing)}")
     items = asked(out, cases, key)
     if not items:
@@ -400,7 +427,7 @@ def one_of(value, allowed) -> bool:
 
 def score_trial(out: Path, trial: dict, case: dict, right: dict) -> dict[str, bool]:
     """Every check of one trial, by name."""
-    expect, result = case["x-homelab"]["expect"], result_of(out, trial)
+    expect, result = case["x-homelab"]["expect"], result_of(trial)
     names = [q["name"] for q in questions(case, result or {})]
     checks = {"hands over a readable result": result is not None}
     result = result or {}
@@ -416,7 +443,7 @@ def score_trial(out: Path, trial: dict, case: dict, right: dict) -> dict[str, bo
         checks["few enough criteria"] = 0 < len(result.get("criteria") or []) <= most
     if tests := expect.get("tests"):
         passed, said = hidden_tests(
-            tests, case, out / trial["trial"] / "repo", out / "hidden" / trial["trial"]
+            tests, case, Path(trial["folder"]) / "repo", out / "hidden" / trial["trial"]
         )
         checks["passes the hidden tests"] = passed
         (out / "hidden" / f"{trial['trial']}.log").write_text(said)

@@ -103,9 +103,11 @@ x-homelab:
       components:
         web:
           port: 8080
-          health: /healthz
+          health: { live: /healthz }
           replicas: 2
           strategy: canary # 20%, then 50%, then all visitors
+          route: { host: members.example.com }
+          resources: { cpu: 20m, memory: 64Mi }
   change:
     members.py: |
       """The members' page. Each instance applies the migrations that are missing before it takes visitors."""

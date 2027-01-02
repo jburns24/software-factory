@@ -4,9 +4,12 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
+import jsonschema
 import pytest
+import yaml
 
 ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "runtime"))
@@ -27,15 +30,20 @@ def run(script, folder):
     return subprocess.run(script, shell=True, cwd=folder, capture_output=True, text=True, check=False)
 
 
+@pytest.fixture(autouse=True)
+def agents_work_here(tmp_path_factory, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path_factory.mktemp("agents")))
+
+
 # The cases
 
 
 @pytest.mark.parametrize("item", CASES, ids=IDS)
 def test_a_case_can_be_prepared_and_does_not_give_its_answer_away(item, tmp_path):
-    evaluate.prepare(tmp_path, [item], 1)
-    prompt = (tmp_path / "t01/prompt.md").read_text()
+    folder = Path(evaluate.prepare(tmp_path, [item], 1)[0]["prompt"]).parent
+    prompt = (folder / "prompt.md").read_text()
     ours = item["x-homelab"]
-    assert str(tmp_path / "t01/repo") in prompt
+    assert str(folder / "repo") in prompt
     for secret in (
         item["title"],
         item["successCriteria"],
@@ -43,7 +51,7 @@ def test_a_case_can_be_prepared_and_does_not_give_its_answer_away(item, tmp_path
         ours["expect"].get("defect"),
     ):
         assert not secret or secret not in prompt
-    branches = evaluate.git(tmp_path / "t01/repo", "branch", "--format=%(refname:short)").split()
+    branches = evaluate.git(folder / "repo", "branch", "--format=%(refname:short)").split()
     assert ("change" in branches) == (item["stage"] in ("verify", "review"))
 
 
@@ -58,6 +66,34 @@ def test_the_checks_of_a_change_pass_and_its_defect_is_real(item, tmp_path):
     assert checked.returncode == 0, checked.stderr
     if proof := item["x-homelab"].get("proof"):
         assert run(proof["run"], tmp_path / "repo").returncode != 0
+
+
+def test_an_agent_cannot_come_across_the_answers(tmp_path):
+    """One did: it searched the factory's folder, which its instructions name, and told us."""
+    folder = Path(evaluate.prepare(tmp_path, [case("verify", "late-alarm")], 1)[0]["prompt"]).parent
+    assert str(ROOT) not in (folder / "prompt.md").read_text()
+    assert (folder / "factory/docs/runbooks/build-an-application.md").exists()
+    found = run("grep -rl -e late-alarm -e evaluate.py .", folder).stdout.split()
+    assert found == []
+    assert not any(path.name == "key.json" for path in folder.parent.iterdir())
+
+
+def test_the_deploy_files_in_a_case_are_ones_that_the_chart_accepts(tmp_path):
+    """Else an agent finds a defect that nobody planted."""
+    image = {
+        "repository": "example/image",
+        "digest": f"sha256:{'0' * 64}",
+        "version": "1",
+    }  # The build adds it.
+    schema = json.loads((ROOT / "platform/charts/web-service/values.schema.json").read_text())
+    for number, item in enumerate(CASES):
+        evaluate.build_repository(item, tmp_path / str(number))
+        values = tmp_path / str(number) / "deploy/values.yaml"
+        if values.exists():
+            given = yaml.safe_load(values.read_text())
+            for component in given["components"].values():
+                component["image"] = image
+            jsonschema.validate(given, schema)
 
 
 @pytest.mark.parametrize(
@@ -79,8 +115,6 @@ def test_hidden_tests_fail_without_the_solution_and_pass_with_it(item, tmp_path)
 
 
 def test_every_suite_with_a_judge_has_known_answers_of_both_kinds():
-    import yaml
-
     for suite in {c["suite"] for c in CASES if evaluate.questions(c, {})}:
         known = yaml.safe_load((evaluate.CASES / suite / "suite.yaml").read_text())["x-homelab"][
             "calibration"
@@ -102,9 +136,7 @@ class Measurement:
 
     def hand_over(self, **result):
         for trial in self.key["trials"]:
-            (self.folder / trial["trial"] / "result.json").write_text(
-                json.dumps({"summary": "Done.", **result})
-            )
+            (Path(trial["folder"]) / "result.json").write_text(json.dumps({"summary": "Done.", **result}))
 
     def answer(self, **changes):
         """A judge that knows the calibration, and says 'changes' about the real questions."""
@@ -170,7 +202,7 @@ def test_a_verdict_is_compared_for_each_criterion(tmp_path):
 
 def test_no_result_scores_nothing(tmp_path):
     review = Measurement(tmp_path, case("review", "nothing-wrong"))
-    (tmp_path / "t01/result.json").write_text("I could not do it")
+    (Path(review.key["trials"][0]["folder"]) / "result.json").write_text("I could not do it")
     assert len(review.missed()) == 3
 
 

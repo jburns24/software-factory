@@ -1,7 +1,8 @@
 title: A change that every application stands on
 prompt: |-
-  Give every application a second replica by default
-  The web-service chart starts one replica unless told otherwise. Make it two, so that a node can restart without an outage.
+  Ask a canary once more at 80% of the visitors
+  The web-service chart releases a canary with 20% of the visitors, then 50%, then everyone. Put another check at 80% before
+  everyone, for all applications. I do not mind that a release takes a minute longer.
 successCriteria: The chart is shared by every application, so it is platform work, and platform work gets a specification.
 startingRepoRefs: ["github:jburns24/software-factory@5d571220e4a9ba1e856adc2086fe13ff4775a9c0"]
 x-homelab:

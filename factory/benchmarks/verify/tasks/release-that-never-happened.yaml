@@ -144,10 +144,12 @@ x-homelab:
       components:
         web:
           port: 8080
-          health: /healthz
+          health: { live: /healthz }
           strategy: canary
+          route: { host: units.example.com }
           releaseCheck:
             paths: [/healthz, "/convert?value=5&from=km&to=mi"]
+          resources: { cpu: 20m, memory: 64Mi }
     deploy/acceptance: |
       #!/bin/sh
       # Uses the running application as a visitor would.
