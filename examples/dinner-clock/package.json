@@ -3,6 +3,6 @@
   "private": true,
   "description": "Only the tests need Node. The program is in Go.",
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.66.1"
   }
 }
