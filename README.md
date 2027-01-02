@@ -32,6 +32,7 @@ Open an issue that says what you want, and start [the foreman](runtime/claude/fo
 | --- | --- |
 | An agent | `factory/workers/<name>/worker.md` |
 | A trigger | `factory/automations/<name>/automation.md` |
+| A standard that agents follow | `factory/skills/<name>/SKILL.md`, and its path in the prompt that `runtime/factory.py` writes |
 | A workflow step | A stage in `factory/factory.yaml` and `factory/stages/<name>.md` |
 
 Then run the same checks as CI. You need [uv](https://docs.astral.sh/uv/).
