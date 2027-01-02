@@ -250,9 +250,10 @@ def test_a_measurement_remembers_where_its_cases_came_from(tmp_path):
     assert json.loads((tmp_path / "out/key.json").read_text())["cases"] == str(tmp_path)
 
 
-def test_no_result_scores_nothing(tmp_path):
+@pytest.mark.parametrize("handed_over", [b"I could not do it", b'{"summary": "\xff"}'])
+def test_no_result_scores_nothing(handed_over, tmp_path):
     review = Measurement(tmp_path, case("review", "nothing-wrong"))
-    (Path(review.key["trials"][0]["folder"]) / "result.json").write_text("I could not do it")
+    (Path(review.key["trials"][0]["folder"]) / "result.json").write_bytes(handed_over)
     assert len(review.missed()) == 3
 
 
@@ -274,6 +275,22 @@ def test_a_judge_has_to_quote_the_text(tmp_path):
     }
     file.write_text(json.dumps(answers))
     with pytest.raises(Refused, match="not in the text"):
+        review.missed()
+
+
+def test_a_short_finding_can_be_quoted_whole(tmp_path):
+    review = Measurement(tmp_path, case("review", "heater-left-on"))
+    review.hand_over(next="implement", findings=[{"severity": "blocking", "text": "Heater stays on"}])
+    review.answer()
+    assert review.missed() == []
+
+
+def test_answers_in_the_wrong_shape_are_refused(tmp_path):
+    review = Measurement(tmp_path, case("review", "heater-left-on"))
+    review.hand_over(next="implement", findings=[FINDING])
+    review.answer()
+    (tmp_path / "judge/answers.json").write_text('{"q01": "yes"}')
+    with pytest.raises(Refused, match="one object"):
         review.missed()
 
 
