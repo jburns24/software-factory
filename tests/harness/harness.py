@@ -5,6 +5,7 @@ See README.md in this folder.
 """
 
 import argparse
+import base64
 import io
 import json
 import os
@@ -17,6 +18,7 @@ import tarfile
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -29,7 +31,15 @@ K3D_TOOLS_IMAGE = (
 )
 REGISTRY_PORT = 5000
 # For tests that ask something from inside the cluster.
+TELEMETRY_HOST = "gateway.telemetry"  # As in the chart's platform.otlpEndpoint.
 CURL_IMAGE = "curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
+
+DNS_LOG = """
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: coredns-custom, namespace: kube-system }
+data: { log.override: log }
+"""
 
 # What differs from production, and nothing else.
 TEST_PLATFORM = {
@@ -86,6 +96,28 @@ def wait_for(what: str, condition, seconds: float, every: float = 1):
         if time.monotonic() > deadline:
             raise TimeoutError(f"gave up after {seconds:.0f} s waiting for {what}")
         time.sleep(every)
+
+
+class NotReleased(Exception):
+    """Something that the application needs is missing, so the new version never started."""
+
+
+def asked_names(log: str, addresses: set[str]) -> set[str]:
+    """The names that these pods looked up, from the log of the cluster's DNS."""
+    lookups = re.findall(r'\[INFO\] (\S+):\d+ - \d+ "(?:A|AAAA) IN (\S+)\. ', log)
+    return {name.lower() for address, name in lookups if address.strip("[]") in addresses}
+
+
+def undeclared_names(asked: set[str], declared: set[str], suffixes: list[str]) -> list[str]:
+    """What was asked and not declared. A lookup of one short name also asks for it with every suffix of the cluster."""
+    suffixes = sorted((f".{suffix}" for suffix in suffixes), key=len, reverse=True)
+    expected = {name.lower() + suffix for name in declared for suffix in ("", *suffixes)}
+    names = set()
+    for name in asked - expected:
+        suffix = next((suffix for suffix in suffixes if name.endswith(suffix)), "")
+        # "name.namespace" and "name.namespace.svc" are the same Service.
+        names.add(name.removesuffix(suffix).removesuffix(".svc"))
+    return sorted(names)
 
 
 class Harness:
@@ -185,6 +217,10 @@ class Harness:
             run("docker", "cp", self.platform / folder, f"{self.server}:/tmp/kustomize")
             # Server-side, because Argo Rollouts' resource definitions are too large for the other way.
             self.kubectl("apply", "--server-side", "--kustomize", "/tmp/kustomize")
+        # Log every lookup, so that undeclared() can tell what an application asked for. CoreDNS reads this when it starts.
+        self.apply(DNS_LOG)
+        self.kubectl("-n", "kube-system", "rollout", "restart", "deploy/coredns")
+        self.kubectl("-n", "kube-system", "rollout", "status", "deploy/coredns", "--timeout=120s")
         self.kubectl("-n", "argo-rollouts", "rollout", "status", "deploy/argo-rollouts", "--timeout=180s")
         wait_for("Traefik's resource types", self._traefik_ready, 180)
         self.kubectl("-n", "kube-system", "rollout", "status", "deploy/traefik", "--timeout=120s")
@@ -236,13 +272,68 @@ class Harness:
             )
 
     def deploy(self, app: Path, release: dict) -> str:
-        """Apply a release and return at once, as Argo CD does. Returns the namespace."""
+        """Apply a release as Argo CD does, and return when it has started. Returns the namespace.
+
+        Raises NotReleased if something that the application needs is missing.
+        """
         name = yaml.safe_load((app / "app.yaml").read_text())["name"]
         if (app / "fixtures.yaml").exists():
             self.apply(self.render(app, release, "--show-only", "templates/namespace.yaml"))
             self.apply((app / "fixtures.yaml").read_text(), "--namespace", name)
-        self.apply(self.render(app, release))
+        self._apply_in_waves(name, self.render(app, release))
         return name
+
+    def _apply_in_waves(self, namespace: str, manifests: str) -> None:
+        """What Argo CD does with sync waves and hooks: a job that fails keeps everything after it from being applied."""
+        waves = {}
+        for manifest in filter(None, yaml.safe_load_all(manifests)):
+            notes = manifest["metadata"].get("annotations", {})
+            waves.setdefault(int(notes.get("argocd.argoproj.io/sync-wave", 0)), []).append(manifest)
+        for _, wave in sorted(waves.items()):
+            jobs = [manifest["metadata"]["name"] for manifest in wave if manifest["kind"] == "Job"]
+            for job in jobs:
+                self.kubectl("-n", namespace, "delete", "job", job, "--ignore-not-found", "--wait")
+            self.apply(yaml.safe_dump_all(wave))
+            for job in jobs:
+                self._wait_for_job(namespace, job)
+
+    def _wait_for_job(self, namespace: str, job: str) -> None:
+        def finished():
+            status = json.loads(self.kubectl("-n", namespace, "get", "job", job, "-o", "json"))["status"]
+            return {c["type"] for c in status.get("conditions", []) if c["status"] == "True"} & {
+                "Complete",
+                "Failed",
+            }
+
+        if "Failed" in wait_for(f"the job {namespace}/{job}", finished, 300):
+            raise NotReleased(self.kubectl("-n", namespace, "logs", f"job/{job}", "--tail=50", check=False))
+
+    def undeclared(self, app: Path) -> list[str]:
+        """The names that the running application looked up, and that no component lists in its needs."""
+        name = yaml.safe_load((app / "app.yaml").read_text())["name"]
+        components = yaml.safe_load((app / "values.yaml").read_text())["components"]
+        # Its own components and the platform's collectors are always there.
+        declared = {"localhost", TELEMETRY_HOST, *components}
+        for component in components.values():
+            for need in component.get("needs", []):
+                value = component.get("env", {}).get(need["variable"]) or self._secret(name, need)
+                declared.add(urlsplit(value if "://" in value else f"//{value}").hostname or "")
+        pods = json.loads(
+            self.kubectl("-n", name, "get", "pods", "-l", f"app.kubernetes.io/part-of={name}", "-o", "json")
+        )
+        addresses = {ip["ip"] for pod in pods["items"] for ip in pod["status"].get("podIPs", [])}
+        log = self.kubectl("-n", "kube-system", "logs", "-l", "k8s-app=kube-dns", "--tail=-1")
+        # Pods also try the search domains of the machine that runs the cluster.
+        resolver = run("docker", "exec", self.server, "cat", "/etc/resolv.conf")
+        search = [
+            domain for line in re.findall(r"^search (.+)$", resolver, re.MULTILINE) for domain in line.split()
+        ]
+        suffixes = [f"{name}.svc.cluster.local", "svc.cluster.local", "cluster.local", *search]
+        return undeclared_names(asked_names(log, addresses), declared, suffixes)
+
+    def _secret(self, namespace: str, need: dict) -> str:
+        secret = json.loads(self.kubectl("-n", namespace, "get", "secret", need["secret"], "-o", "json"))
+        return base64.b64decode(secret["data"][need["variable"]]).decode().strip()
 
     def rollout(self, namespace: str, component: str) -> dict:
         return json.loads(self.kubectl("-n", namespace, "get", "rollout", component, "-o", "json"))
@@ -319,7 +410,11 @@ def up(options) -> int:
         harness = Harness(options.name, platform)
         harness.create(options.k3s)
         release = None if source else released(app)
-        namespace = harness.deploy(app, release or harness.build(app, version, source))
+        try:
+            namespace = harness.deploy(app, release or harness.build(app, version, source))
+        except NotReleased as error:
+            print(f"Not released, because something it needs is missing:\n{error}", file=sys.stderr)
+            return 1
         components = yaml.safe_load((app / "values.yaml").read_text())["components"]
         # Long enough for a slow start at every step of a release strategy.
         phases = {name: harness.wait_settled(namespace, name, 480) for name in components}
@@ -355,6 +450,10 @@ def main() -> int:
     start.add_argument("--k3s", help="k3s image, to try another Kubernetes release")
     address = commands.add_parser("address", help="print the host name and port that reach an application")
     address.add_argument("app", type=Path, help="folder with values.yaml")
+    needs = commands.add_parser(
+        "needs", help="fail if the running application looked up a name that it does not declare"
+    )
+    needs.add_argument("app", type=Path, help="folder with app.yaml and values.yaml")
     kubectl = commands.add_parser("kubectl", help="run kubectl in the cluster")
     kubectl.add_argument("args", nargs=argparse.REMAINDER)
     commands.add_parser("down", help="delete the cluster and everything in it")
@@ -369,6 +468,13 @@ def main() -> int:
         for host, port in addresses(Harness(options.name), options.app):
             print(host, port)
         return 0
+    if options.command == "needs":
+        names = Harness(options.name).undeclared(options.app)
+        for name in names:
+            print(f"The application looked up {name}, which is not in its needs.")
+        if names:
+            print("Add the variable that holds it to needs in values.yaml. See platform/charts/web-service.")
+        return 1 if names else 0
     if options.command == "down":
         Harness(options.name).delete()
         return 0

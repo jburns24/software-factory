@@ -217,7 +217,7 @@ def test_an_empty_cluster_becomes_production_from_git_alone(factory):
         assert wait_for("the first page", first_page, 30).getheader("X-Version") == "v1"
     # The page greets with a value that Git holds only sealed.
     secret = factory.get("-n", "good", "secret", "sample-env")
-    assert list(secret["data"]) == ["GREETING"]
+    assert sorted(secret["data"]) == ["GREETING", "UPSTREAM"]
 
 
 def test_the_cluster_keeps_no_state(factory):

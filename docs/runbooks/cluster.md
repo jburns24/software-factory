@@ -21,6 +21,8 @@ everything merged up to that commit, so list what that is:
 git log --oneline <old commit>..<new commit> -- platform delivery
 ```
 
+The check `before-release` says whether addresses, images and secrets are ready. [What it catches](live-only-problems.md).
+
 **Merging it is the owner's approval, and changes production.** To roll back, revert that pull request. A version that fails its
 release check is withdrawn before that, without anyone's help.
 

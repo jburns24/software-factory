@@ -1,0 +1,75 @@
+{{- $needs := list }}
+{{- range $name, $component := .Values.components }}
+{{- range $component.needs }}
+{{- $need := dict "component" $name "variable" .variable "mayBeOff" (default false .mayBeOff) }}
+{{- if .secret }}
+{{- if not (has .secret (default list $component.secrets)) }}
+{{- fail (printf "%s needs %s from the secret %s, which is not in its secrets" $name .variable .secret) }}
+{{- end }}
+{{- $_ := set $need "source" (dict "valueFrom" (dict "secretKeyRef" (dict "name" .secret "key" .variable))) }}
+{{- else }}
+{{- if not (hasKey (default dict $component.env) .variable) }}
+{{- fail (printf "%s needs %s, which is not in its env. If a secret holds it, name the secret" $name .variable) }}
+{{- end }}
+{{- $_ := set $need "source" (dict "value" (get $component.env .variable)) }}
+{{- end }}
+{{- $needs = append $needs $need }}
+{{- end }}
+{{- end }}
+{{- if $needs }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: needs
+  namespace: {{ .Release.Namespace }}
+data:
+  needs.js: {{ .Files.Get "files/needs.js" | quote }}
+---
+# Runs before every release, the first one included, with the addresses, the DNS and the network that the new version gets.
+# Argo CD applies secrets before it (wave 0) and the Rollouts after it (wave 2). If it fails, the old version stays.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: needs
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: needs }
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12345
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: needs
+          image: {{ .Values.platform.releaseCheck.image }}
+          args: [run, --no-usage-report, --quiet, --summary-mode=disabled, /scripts/needs.js]
+          env:
+            {{- $list := list }}
+            {{- range $needs }}{{ $list = append $list (omit . "source") }}{{ end }}
+            - { name: NEEDS, value: {{ $list | toJson | quote }} }
+            {{- range $index, $need := $needs }}
+            - {{ merge (dict "name" (printf "NEED_%d" $index)) $need.source | toJson }}
+            {{- end }}
+            - { name: HOME, value: /tmp }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext: {{- include "web-service.containerSecurity" $ | nindent 12 }}
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: scripts, configMap: { name: needs } }
+        - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+{{- end }}

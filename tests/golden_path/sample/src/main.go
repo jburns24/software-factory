@@ -28,6 +28,15 @@ func main() {
 		}
 		fmt.Fprintf(w, "%s %s\n", os.Getenv("GREETING"), version)
 	})
+	http.HandleFunc("/upstream", func(w http.ResponseWriter, _ *http.Request) {
+		answer, err := http.Get(os.Getenv("UPSTREAM"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		answer.Body.Close()
+		fmt.Fprintln(w, "reached")
+	})
 	if err := http.ListenAndServe(":8080", nil); err != nil {
 		panic(err)
 	}

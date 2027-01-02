@@ -1,6 +1,7 @@
 """What the chart accepts, refuses and renders. Needs Go for Helm, but no cluster."""
 
 import copy
+import json
 import subprocess
 
 import pytest
@@ -48,6 +49,23 @@ def test_a_sync_during_a_release_falls_back_to_the_old_version():
     assert {service["name"]: service["weight"] for service in services} == {"web": 100, "web-canary": 0}
 
 
+def test_needs_are_checked_after_the_secrets_and_before_the_new_version():
+    manifests = render({"env": {"API": "https://api.example.com"}, "needs": [{"variable": "API"}]})
+    job = manifests["Job", "needs"]
+    waves = [
+        int(manifests[key]["metadata"].get("annotations", {}).get("argocd.argoproj.io/sync-wave", 0))
+        for key in (("ConfigMap", "needs"), ("Job", "needs"), ("Rollout", "web"), ("Rollout", "room"))
+    ]
+    assert waves == [0, 1, 2, 2]
+    env = {item["name"]: item for item in job["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert env["NEED_0"]["value"] == "https://api.example.com"
+    assert json.loads(env["NEEDS"]["value"]) == [{"component": "web", "variable": "API", "mayBeOff": False}]
+
+
+def test_an_application_without_needs_gets_no_check():
+    assert ("Job", "needs") not in render({"needs": []})
+
+
 @pytest.mark.parametrize(
     "changes, complaint",
     [
@@ -56,8 +74,18 @@ def test_a_sync_during_a_release_falls_back_to_the_old_version():
         ({"route": None}, "route"),
         ({"volumes": []}, "volumes"),
         ({"health": {"live": None}}, "live"),
+        ({"needs": [{"variable": "MISSING"}]}, "not in its env"),
+        ({"needs": [{"variable": "A", "secret": "other"}]}, "not in its secrets"),
     ],
-    ids=["tag", "unknown strategy", "canary without route", "volumes", "no health path"],
+    ids=[
+        "tag",
+        "unknown strategy",
+        "canary without route",
+        "volumes",
+        "no health path",
+        "unset need",
+        "unknown secret",
+    ],
 )
 def test_refuses_what_the_contract_does_not_allow(changes, complaint):
     with pytest.raises(subprocess.CalledProcessError) as error:

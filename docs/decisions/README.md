@@ -20,5 +20,6 @@ status to `Superseded by NNNN`. Adding what experience later proved right or wro
 | [0011](0011-one-way-out-for-telemetry.md) | Send telemetry through one gateway that keeps to a budget | Accepted |
 | [0012](0012-a-program-moves-the-work.md) | Let a program move the work, and agents do it | Accepted |
 | [0013](0013-a-link-carries-the-plan.md) | Share without storing, by putting the inputs in the link | Accepted |
+| [0014](0014-check-the-surroundings.md) | Let an application declare what it needs, and check that where it runs | Accepted |
 | [0015](0015-hazards-and-looks-are-criteria.md) | Plan for hazards and for looks, and verify both | Accepted |
 | [0016](0016-evaluate-agents-on-known-answers.md) | Evaluate each agent alone, on cases with known answers | Accepted |

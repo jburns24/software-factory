@@ -5,3 +5,5 @@ metadata:
   name: sample-env
 stringData:
   GREETING: hello
+  # Something that is there in every cluster: the DNS server's own status page.
+  UPSTREAM: http://kube-dns.kube-system.svc:9153
