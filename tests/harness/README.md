@@ -34,6 +34,11 @@ KEEP_CLUSTER=1 uv run pytest -m golden_path tests/golden_path     # then: harnes
 The tests release a good version, one that answers with errors, one that breaks after a while and one that never starts. Two
 visitors keep asking for pages meanwhile, and the tests judge what those visitors saw.
 
+## Find undeclared needs
+
+Use the application, then run `$harness needs <folder>`. It fails if the application looked up a name that is not in its
+[`needs`](../../platform/charts/web-service/README.md#what-an-application-needs).
+
 ## Test a rebuild
 
 ```sh
@@ -57,7 +62,8 @@ and the next run starts faster. Delete the namespaces `telemetry` and `shop` in 
 ## What differs from production
 
 - Release checks last 15 seconds instead of 60, and deadlines are shorter. See `TEST_PLATFORM` in [harness.py](harness.py).
-- The certificate is self-signed, and there is no Cloudflare in front.
+- The certificate is self-signed, and there is no Cloudflare in front. [What catches the difference](../../docs/runbooks/live-only-problems.md).
+- The cluster's DNS logs every lookup.
 - Images are built for this machine's processor. CI runs on arm64, as production does.
 
 ## In a Claude cloud session

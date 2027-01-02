@@ -1,0 +1,72 @@
+# Problems that the test cluster cannot have: public addresses, image access and forgotten secrets.
+# Not a required check, because it also fails when something outside is down. See docs/runbooks/live-only-problems.md.
+name: surroundings
+
+on:
+  pull_request:
+    paths: [delivery/**, platform/surroundings/**, .github/workflows/surroundings.yml]
+  push:
+    branches: [main]
+    paths: [delivery/production/**] # A promotion.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  before-release:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm # Can run what the production nodes run.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # The merge of this pull request, and what it changes.
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Ask for everything that the applications here depend on
+        run: uv run --locked platform/surroundings/surroundings.py before delivery/apps
+      # A promotion names a commit, which can be older than this branch.
+      - name: Find out whether this is a promotion, and of which commit
+        if: ${{ !cancelled() }}
+        id: promotion
+        run: |
+          file=delivery/production/release.yaml
+          git diff --quiet HEAD^1 -- "$file" && exit 0
+          commit=$(sed -n 's/^ *commit: *\([0-9a-f]\{40\}\)$/\1/p' "$file")
+          echo "commit=${commit:?}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() && steps.promotion.outputs.commit }}
+        with:
+          ref: ${{ steps.promotion.outputs.commit }}
+          path: promoted
+          persist-credentials: false
+      - name: Ask for everything that the promoted applications depend on
+        if: ${{ !cancelled() && steps.promotion.outputs.commit }}
+        run: uv run --locked platform/surroundings/surroundings.py before promoted/delivery/apps
+
+  after-release:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find out which commit production runs
+        id: production
+        run: |
+          commit=$(sed -n 's/^ *commit: *\([0-9a-f]\{40\}\)$/\1/p' delivery/production/release.yaml)
+          echo "commit=${commit:?}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.production.outputs.commit }}
+          path: production
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Visit every page for a quarter of an hour
+        run: uv run --locked platform/surroundings/surroundings.py after production/delivery/apps

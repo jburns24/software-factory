@@ -99,6 +99,23 @@
           "description": "Names of Secrets whose keys become environment variables.",
           "items": { "type": "string" }
         },
+        "needs": {
+          "type": "array",
+          "description": "What the component calls: each variable that holds an address. Checked in the cluster before every release.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["variable"],
+            "properties": {
+              "variable": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+              "secret": { "type": "string", "description": "The Secret that holds the variable, if env does not." },
+              "mayBeOff": {
+                "type": "boolean",
+                "description": "Release even if it does not answer, as a device that is switched off. Its name must still be found."
+              }
+            }
+          }
+        },
         "resources": {
           "type": "object",
           "additionalProperties": false,
