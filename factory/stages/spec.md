@@ -15,6 +15,9 @@ Put the whole specification in `summary`, and the criteria also in `criteria`. N
 that two people could read differently, such as names, formats, limits and error cases. Keep to what the request needs: each criterion
 costs a test, and ten are usually plenty.
 
+Before you finish, check every number in a criterion against the design you wrote. A rule that waits 60 seconds cannot meet a
+criterion of 45, and nobody notices before the build is done.
+
 If a real device or account is out of reach, specify a stand-in for it, and say which behavior of the real one it imitates.
 
 If the change needs persistent storage in the cluster, redesign it. The cluster holds no state.

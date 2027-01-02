@@ -56,6 +56,9 @@ application to a cluster like production, releases it again to go through its re
 
 [The smallest application](../../tests/application) shows all of them. Use a host name under `example.com` while the repository is public.
 
+Only the second of the two releases goes through the release strategy, because a first release has no old version to protect. A
+criterion about the release check is therefore about the second one.
+
 Anything outside the cluster that the application talks to, such as an identity provider or a device, needs a stand-in that the test
 can start. Real credentials are never in a repository or a test.
 
