@@ -25,10 +25,29 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2 # The merge of this pull request, and what it changes.
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Ask for everything that a release would depend on
+      - name: Ask for everything that the applications here depend on
         run: uv run --locked platform/surroundings/surroundings.py before delivery/apps
+      # A promotion names a commit, which can be older than this branch.
+      - name: Find out whether this is a promotion, and of which commit
+        if: ${{ !cancelled() }}
+        id: promotion
+        run: |
+          file=delivery/production/release.yaml
+          git diff --quiet HEAD^1 -- "$file" && exit 0
+          commit=$(sed -n 's/^ *commit: *\([0-9a-f]\{40\}\)$/\1/p' "$file")
+          echo "commit=${commit:?}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() && steps.promotion.outputs.commit }}
+        with:
+          ref: ${{ steps.promotion.outputs.commit }}
+          path: promoted
+          persist-credentials: false
+      - name: Ask for everything that the promoted applications depend on
+        if: ${{ !cancelled() && steps.promotion.outputs.commit }}
+        run: uv run --locked platform/surroundings/surroundings.py before promoted/delivery/apps
 
   after-release:
     if: github.event_name != 'pull_request'
