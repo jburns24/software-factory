@@ -5,6 +5,7 @@ components:
     strategy: canary
     route: { host: sample.example.com }
     secrets: [sample-env]
+    needs: [{ variable: UPSTREAM, secret: sample-env }]
     resources: { cpu: 20m, memory: 32Mi }
   room:
     port: 8080
