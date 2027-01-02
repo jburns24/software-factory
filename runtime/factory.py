@@ -21,6 +21,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from dataclasses import dataclass, field
@@ -563,9 +564,9 @@ def next_step(github, issue: str, out: Path, branch: str | None) -> dict:
         return {"stage": run.steps[-1]["stage"], "waiting_for_owner": run.steps[-1]["question"]}
     if len(run.steps) > MAX_STEPS:
         raise Refused(f"{MAX_STEPS} steps without an end. Stop and tell the owner")
-    # A folder for each step, so that an agent does not build on what an earlier one left behind.
-    folder = out.resolve() / f"{len(run.steps):02}-{run.stage}"
-    folder.mkdir(parents=True, exist_ok=True)
+    # Always a new, empty folder, so that an agent does not build on what an earlier one left behind.
+    out.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=f"{len(run.steps):02}-{run.stage}-", dir=out.resolve()))
     name = config["blueprint"]["stages"][run.stage]["worker"]
     head, _ = worker(name)
     defaults = config["workerDefaults"]
