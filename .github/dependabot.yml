@@ -24,3 +24,12 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     groups: { harness: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /examples/dinner-clock
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { dinner-clock: { patterns: ["*"] } }
+  - package-ecosystem: docker
+    directory: /examples/dinner-clock
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }

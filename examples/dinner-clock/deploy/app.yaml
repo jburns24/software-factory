@@ -1,0 +1,4 @@
+name: dinner-clock
+source: ..
+components:
+  web: { context: . }
