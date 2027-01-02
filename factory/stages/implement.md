@@ -22,5 +22,6 @@ criterion that you know fails.
 Never skip, delete or loosen a test or a check to get to green. If a check is wrong, say so and change it in its own pull request.
 Never commit a secret, a home network address or a device name. Assume that every repository becomes public one day.
 
-If you return here from verify or review, push to the same pull request, fix the findings and answer each one with the commit
+If pull requests are listed below, this is another round, also when the plan changed in between. Push to the same pull request, meet
+the current criteria, fix every blocking finding of the last verdict and answer each one with the commit
 that addresses it.
