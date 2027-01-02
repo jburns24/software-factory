@@ -1,0 +1,21 @@
+/* For a phone on the kitchen counter: nothing smaller than 20px, and buttons that wet fingers can hit. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 20px/1.4 system-ui, sans-serif; overflow-wrap: anywhere; }
+main { max-width: 36rem; margin: 0 auto; padding: 16px; }
+h1 { font-size: 28px; margin: 0 0 16px; }
+h2 { font-size: 28px; margin: 16px 0 8px; }
+label { display: block; margin-bottom: 4px; }
+input, textarea, button { display: block; width: 100%; min-height: 64px; margin: 0 0 16px; padding: 12px;
+  border: 2px solid currentColor; border-radius: 8px; font: inherit; }
+input { font-size: 32px; }
+button { font-size: 24px; font-weight: bold; cursor: pointer; }
+form button { background: #14532d; border-color: #14532d; color: #fff; }
+ol { list-style: none; margin: 0 0 16px; padding: 0; }
+li { display: flex; gap: 12px; align-items: baseline; padding: 12px 0; border-top: 1px solid #8888; }
+li time { flex: none; white-space: nowrap; font-size: 32px; font-weight: bold; font-variant-numeric: tabular-nums; }
+li div { min-width: 0; }
+li[data-state="passed"] { opacity: 0.55; }
+.day { display: block; }
+[data-testid="error"], [data-testid="warn-late"], [data-testid="late"], [data-testid="over"] {
+  padding: 12px; border-radius: 8px; background: #fde68a; color: #111; font-weight: bold; }

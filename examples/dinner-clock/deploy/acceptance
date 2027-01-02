@@ -1,0 +1,17 @@
+#!/bin/sh
+# Gets a plan that is on time and one that is late through the ingress, and fails if either differs.
+set -eu
+
+expect() { # from, expected answer
+  answer=$(curl --fail --silent --show-error --insecure --get "$APP_URL/api/plan" \
+    --data-urlencode "eat=2027-01-01T19:00:00+01:00" \
+    --data-urlencode "from=$1" \
+    --data-urlencode "dishes=potatoes: peel 10 min, boil 25 min")
+  [ "$answer" = "$2" ] || { printf 'from %s: expected\n%s\ngot\n%s\n' "$1" "$2" "$answer" >&2; exit 1; }
+}
+
+curl --fail --silent --show-error --insecure "$APP_URL/" | grep -q '<title>Dinner clock</title>'
+
+expect 2027-01-01T17:00:00+01:00 '{"eat":"2027-01-01T19:00:00+01:00","serveAt":"2027-01-01T19:00:00+01:00","lateMinutes":0,"steps":[{"start":"2027-01-01T18:25:00+01:00","dish":"potatoes","step":"peel","minutes":10},{"start":"2027-01-01T18:35:00+01:00","dish":"potatoes","step":"boil","minutes":25}]}'
+expect 2027-01-01T18:40:30+01:00 '{"eat":"2027-01-01T19:00:00+01:00","serveAt":"2027-01-01T19:16:00+01:00","lateMinutes":16,"steps":[{"start":"2027-01-01T18:41:00+01:00","dish":"potatoes","step":"peel","minutes":10},{"start":"2027-01-01T18:51:00+01:00","dish":"potatoes","step":"boil","minutes":25}]}'
+echo "An on-time and a late plan came through."

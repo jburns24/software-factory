@@ -1,0 +1,16 @@
+#!/bin/sh
+# Every test and linter of the application. Needs Go and Node.
+set -eu
+cd "$(dirname "$0")"
+
+unformatted=$(gofmt -l .)
+[ -z "$unformatted" ] || { echo "not formatted: $unformatted" >&2; exit 1; }
+go vet ./...
+go test ./...
+CGO_ENABLED=0 go build -o .build/dinner-clock .
+
+# The tests of the API and the page run against the program that was just built, the page in a real browser.
+npm ci --ignore-scripts
+node -e "require('playwright').chromium.launch().then((browser) => browser.close())" 2>/dev/null ||
+  npx playwright install --with-deps chromium
+node --test test/*.test.mjs

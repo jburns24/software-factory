@@ -1,0 +1,13 @@
+components:
+  web:
+    port: 8080
+    health: { live: /healthz }
+    strategy: canary
+    route: { host: dinner-clock.example.com }
+    releaseCheck:
+      paths:
+        - /
+        - /api/plan?eat=2030-01-01T19%3A00%3A00Z&from=2030-01-01T17%3A00%3A00Z&dishes=potatoes%3A%20peel%2010%20min
+      maxErrorPercent: 1
+      p95Milliseconds: 500
+    resources: { cpu: 20m, memory: 64Mi }

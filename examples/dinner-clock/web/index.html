@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Dinner clock</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Dinner clock</h1>
+    <form>
+      <label for="eat">When do you want to eat?</label>
+      <input type="time" name="eat" id="eat">
+      <label for="dishes">Dishes, one per line</label>
+      <textarea name="dishes" id="dishes" rows="5" autocapitalize="off" autocorrect="off" spellcheck="false"
+        placeholder="potatoes: peel 10 min, boil 25 min"></textarea>
+      <button data-testid="plan">Plan</button>
+    </form>
+    <p data-testid="error" role="alert" hidden></p>
+    <section data-testid="timeline" hidden>
+      <div class="warning" role="status">
+        <p data-testid="warn-late" hidden></p>
+        <button type="button" data-testid="replan" hidden>Plan from now</button>
+        <p data-testid="over" hidden>The time for this meal has passed.</p>
+      </div>
+      <h2 data-testid="serve"></h2>
+      <p data-testid="late" hidden></p>
+      <ol></ol>
+      <button type="button" data-testid="share">Share this plan</button>
+      <p class="shared" role="status" hidden></p>
+    </section>
+  </main>
+</body>
+</html>
