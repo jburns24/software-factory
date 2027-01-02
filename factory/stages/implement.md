@@ -11,6 +11,9 @@ Make the smallest change that meets the acceptance criteria.
 6. Report as soon as you have pushed. The foreman waits for CI, and comes back to you with a red check or an open review
    conversation. Both are yours: fix what is wrong, answer and resolve the conversation.
 
+If the specification contradicts itself, meet the acceptance criterion and name the deviation in the pull request. Never hand over a
+criterion that you know fails.
+
 Never skip, delete or loosen a test or a check to get to green. If a check is wrong, say so and change it in its own pull request.
 Never commit a secret, a home network address or a device name. Assume that every repository becomes public one day.
 
