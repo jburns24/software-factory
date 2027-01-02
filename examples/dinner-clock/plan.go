@@ -50,7 +50,7 @@ var stepPattern = regexp.MustCompile(`(?i)^(?:(.*?) +)??` +
 // A unit of time anywhere in a name, or a number before "m": a time that stepPattern did not understand. The units are
 // looked for as words of their own, whatever comes before them, because "2-h" and "2 and a half h" hide a time too.
 var timeInName = regexp.MustCompile(`(?i)(?:^|\P{L})(?:hours?|hrs?|hs|h|minutes?|mins?)(?:$|\P{L})|` +
-	`\p{N}\P{L}*m(?:$|\P{L})`)
+	`\p{N}\P{L}*m(?:$|[^\p{L}&]|&(?:$|\P{L}))`) // not the M of "3 M&Ms"
 
 // Phones type more kinds of space than the ASCII ones that the pattern knows.
 func plainSpaces(text string) string {

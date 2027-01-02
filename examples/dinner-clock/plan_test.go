@@ -33,6 +33,7 @@ func TestNamesKeepWhatCooksWrite(t *testing.T) {
 		"mash 2 heads 5 min": {"mash 2 heads", 5},
 		"add 3 mint 2 min":   {"add 3 mint", 2},
 		"add M&Ms 2 min":     {"add M&Ms", 2},
+		"add 3 M&Ms 2 min":   {"add 3 M&Ms", 2},
 		"ham and eggs 5 min": {"ham and eggs", 5},
 	} {
 		if got, err := parseStep(plainSpaces(text)); err != nil || got != want {
@@ -50,7 +51,7 @@ func TestATimeInAStepNameIsRefused(t *testing.T) {
 		"roast 2 hr's 15 min", "roast 2 hs 15 min", "roast 1.5 hours 10 min", "roast 1½ h 10 min",
 		"roast 2 h then 15 min", "roast an hour and 15 min", "Two Hours 15 min", "boil 5 min rice 10 min",
 		"roast 2-h 15 min", "roast 2 and a half h 15 min", "roast two h 15 min", "roast 2-min 15 min",
-		"roast ninety mins then 5 min", "roast 2-m 15 min",
+		"roast ninety mins then 5 min", "roast 2-m 15 min", "roast 2 m& 15 min",
 	} {
 		if got, err := parseStep(plainSpaces(text)); err == nil {
 			t.Errorf("%q: got %+v", text, got)
