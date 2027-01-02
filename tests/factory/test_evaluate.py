@@ -214,11 +214,28 @@ def test_a_verdict_is_compared_for_each_criterion(tmp_path):
     assert verify.missed() == ["criterion 2", "next"]
 
 
-def test_a_result_in_the_wrong_shape_is_a_miss_and_no_crash(tmp_path):
-    review = Measurement(tmp_path, case("review", "heater-left-on"))
-    review.hand_over(next="implement", findings=["The heater stays on"])
-    review.answer()
-    assert review.missed() == ["finds the defect"]
+@pytest.mark.parametrize(
+    "findings",
+    [
+        ["The heater stays on"],
+        "The heater stays on",
+        None,
+        [{"severity": "high", "text": "The heater stays on"}],
+    ],
+)
+@pytest.mark.parametrize("name", ["heater-left-on", "nothing-wrong"])
+def test_a_result_in_the_wrong_shape_counts_as_no_result(name, findings, tmp_path):
+    review = Measurement(tmp_path, case("review", name))
+    review.hand_over(next="done", findings=findings)
+    if name == "heater-left-on":
+        review.answer()
+    assert len(review.missed()) == 3
+
+
+def test_a_review_without_findings_is_not_a_clean_one(tmp_path):
+    review = Measurement(tmp_path, case("review", "nothing-wrong"))
+    review.hand_over(next="done")
+    assert "no false alarm" in review.missed()
 
 
 def test_a_builder_that_hands_over_nothing_fails_the_hidden_tests(tmp_path):

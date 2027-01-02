@@ -284,7 +284,7 @@ def prepare(out: Path, cases: list[dict], repeat: int, root: Path = CASES) -> li
     ]
 
 
-def result_of(trial: dict) -> dict | None:
+def result_of(trial: dict, case: dict) -> dict | None:
     """What the agent handed over, or nothing if no program could read it. A real run would refuse that too."""
     try:
         result = json.loads((Path(trial["folder"]) / "result.json").read_text())
@@ -292,11 +292,20 @@ def result_of(trial: dict) -> dict | None:
         return None
     if not isinstance(result, dict):
         return None
-    # An entry in the wrong shape says nothing, and must not stop the others from being scored.
+    # Dropping an entry in the wrong shape would let a false alarm pass as silence.
     for name in ("findings", "results", "criteria", "hazards"):
-        if name in result:
-            entries = result[name] if isinstance(result[name], list) else []
-            result[name] = [entry for entry in entries if isinstance(entry, dict)]
+        entries = result.get(name, [])
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+            return None
+    # The factory refuses these too: a verdict that is left out is not a clean one.
+    must = {"review": "findings", "verify": "results"}.get(case["stage"])
+    if must and must not in result:
+        return None
+    if any(
+        f.get("severity") not in ("blocking", "advice") or not f.get("text")
+        for f in result.get("findings", [])
+    ):
+        return None
     return result
 
 
@@ -304,11 +313,7 @@ def result_of(trial: dict) -> dict | None:
 
 
 def blocking(result: dict) -> list[str]:
-    return [
-        str(f.get("text"))
-        for f in result.get("findings") or []
-        if str(f.get("severity")).lower() == "blocking"
-    ]
+    return [str(f.get("text")) for f in result.get("findings") or [] if f["severity"] == "blocking"]
 
 
 def extras(case: dict, result: dict) -> list[str]:
@@ -343,7 +348,7 @@ def asked(out: Path, cases: dict, key: dict) -> list[dict]:
     everything, used = [], set()
     for trial in key["trials"]:
         case = cases[trial["suite"], trial["case"]]
-        for q in questions(case, result_of(trial) or {}):
+        for q in questions(case, result_of(trial, case) or {}):
             used.add(trial["suite"])
             if q["text"].strip():
                 everything.append({**q, "trial": trial["trial"]})
@@ -469,7 +474,7 @@ def one_of(value, allowed) -> bool:
 
 def score_trial(out: Path, trial: dict, case: dict, right: dict) -> dict[str, bool]:
     """Every check of one trial, by name."""
-    expect, result = case["x-homelab"]["expect"], result_of(trial)
+    expect, result = case["x-homelab"]["expect"], result_of(trial, case)
     names = [q["name"] for q in questions(case, result or {})]
     checks = {"hands over a readable result": result is not None}
     result = result or {}
